@@ -2,6 +2,25 @@
 
 Tools and notes for setting up games in Dolphin 2609b. Private repo. Dolphin itself, games and saves are not in it; the portable Dolphin folder (DOL) is found next to this repo, or with `--dol` or `DOLPHIN_DIR`.
 
+## Set up from zero
+
+For a new PC or a new person. Windows only. Steps 1 to 5 were run on a clean Dolphin folder on 2026-12-20.
+
+1. Install Python 3 from python.org (tested with 3.14). Nothing else to install: the scripts use only what comes with Python.
+2. Download Dolphin 2609b for Windows x64 from dolphin-emu.org and unpack it to a folder named `dolphin`. Put an empty file named `portable.txt` next to `Dolphin.exe`; it keeps settings and saves in that folder.
+3. Put this repo next to it, so that `dolphin` and `dolphin-game-setup` are in the same folder. Dolphin somewhere else: set `DOLPHIN_DIR` to its folder.
+4. Plug in your pads, keep Dolphin closed, open a terminal in this repo and run:
+   ```
+   python scripts/pads.py list
+   python scripts/dolphin_settings.py install
+   ```
+   The first shows which pad is which player. The second copies the game files and button layouts into Dolphin. Old files go to `User\Backup-dolphin-game-setup`.
+5. Get the best settings for your PC: `python scripts/specs.py <game ID>`. The ID is in Dolphin under right-click the game > Properties > Info, for example `SOME01`. Put its lines in `GameSettings/<game ID>.ini`, run `install` again, then `python scripts/dolphin_settings.py check <game ID>`. It should say 0 problems.
+6. In Dolphin, add the folder with your own game files (Config > Paths) and start a game. Games are not part of this repo.
+7. Optional, with Claude Code: copy `skill/dolphin-game/` to `.claude/skills/` in your user folder and write the path of this repo where the skill says REPO. Then "set up <game> in Dolphin" does step 5 for you, including a test run. Replace `MY-DOLPHIN-SETTINGS.md` with your own global settings first; it describes another PC.
+
+To undo everything: copy the files from the backup folder back, or delete `User\Config` to return to Dolphin's defaults.
+
 ## Repo layout
 
 | Path | What it is |
@@ -16,6 +35,8 @@ Tools and notes for setting up games in Dolphin 2609b. Private repo. Dolphin its
 | `ALL-SETTINGS.ini` | Every game-file setting, commented out, with default, description, allowed values and how many shipped files use it |
 | `GameSettings/` | Our game files. The repo is the source; `install` copies them |
 | `Layouts/Wiimote/`, `Layouts/GCPad/` | Button layouts by position on the pad. `default.ini` is for every game without its own; `<name>.ini` becomes the profiles `<name>-p1` to `<name>-p4` |
+| `SCREENSHOTS.md` | The screenshots from setup day, written out |
+| `MY-DOLPHIN-SETTINGS.md` | My global settings from the screenshots, and the speed list |
 | `skill/dolphin-game/SKILL.md` | Claude Code skill: set up one game (copy it to `.claude/skills/dolphin-game/`) |
 
 The paths below are inside DOL.
@@ -31,8 +52,6 @@ Dolphin 2609b, the GameCube and Wii emulator, installed 2026-12-20 from the offi
 | `User\GameSettings\<game ID>.ini` | Settings for one game. Loads by itself when that game starts |
 | `User\Config\Profiles\Wiimote` and `GCPad` | Saved controller layouts |
 | `Sys\GameSettings` | Dolphin's own fixes per game. Read only: updates overwrite it |
-| `SCREENSHOTS.md` | The screenshots from setup day, written out |
-| `MY-DOLPHIN-SETTINGS.md` | My global settings from the screenshots, and the speed list |
 | `DolphinTool.exe` | Command-line helper (convert or check game files). Not needed to play |
 | `COPYING` | The license |
 
