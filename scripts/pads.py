@@ -123,32 +123,65 @@ def read_layout(path):
         return [tuple(x.strip() for x in l.split("=", 1)) for l in f if "=" in l and l[0] not in "#;["]
 
 
-def expand(layout, kind, devices, connected, rename=None):
-    """Layout lines for one player, with every button pointing at that player's device(s)."""
-    out = [("Device", devices[0])]
+KEYBOARD = "DInput/0/Keyboard Mouse"
+MOTION = ("IMUGyroscope/", "IMUAccelerometer/")  # only pads with a gyro have these inputs
+KEY_POINTER = ("UP", "DOWN", "LEFT", "RIGHT")
+
+
+def has_gyro(dev):
+    return dev.startswith(("SDL/", "DSUClient/"))
+
+
+def read_keyboard(kind, name="default"):
+    """Keyboard keys for one layout: Layouts/Keyboard/<layout name>.ini, else Layouts/Keyboard/<kind>.ini.
+    -> (dict key -> key name, list of '# keys:' summary lines)"""
+    for stem in (name, kind):
+        path = os.path.join(LAYOUTS, "Keyboard", stem + ".ini")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                text = f.read().splitlines()
+            return dict(read_layout(path)), [l[8:].strip() for l in text if l.startswith("# keys:")]
+    return {}, []
+
+
+def expand(layout, kind, devices, connected, rename=None, keyboard=None):
+    """Layout lines for one player, with every button pointing at that player's device(s).
+    keyboard: the keys of read_keyboard(); they are added next to the pad buttons (player 1 with no pad)."""
+    out, keyboard = [("Device", devices[0])], keyboard or {}
     for key, val in layout:
+        if key.startswith(MOTION):
+            devs = [d for d in devices if has_gyro(d)]
+            if not devs:
+                continue
+        else:
+            devs = devices
         if "`" in val:
-            parts = [re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (d, (rename or {}).get(m[1], m[1])), val) for d in devices]
+            parts = [re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (d, (rename or {}).get(m[1], m[1])), val) for d in devs]
             val = parts[0] if len(parts) == 1 else " | ".join("(%s)" % p if "&" in p else p for p in parts)
+            if key in keyboard:
+                val += " | `%s:%s`" % (KEYBOARD, keyboard[key].strip("`"))
         out.append((key, val))
     if kind == "Wiimote":
         out.append(("Source", "1"))  # 1 = emulated remote, present from the start
-        if not connected and any(k.startswith("IR/") for k, _ in out):
-            # No stray pointer for a player who is not there: hidden until that player first moves the pointer.
+        if any(k.startswith("IR/") for k, _ in out):
+            # The pointer stays hidden until its player summons it: click the right stick, or move it.
             # (IR/Auto-Hide would also hide it whenever the player holds the pointer still.)
-            moves = " | ".join("`%s:%s`" % (d, (rename or {}).get(x, x)) for d in devices for x in POINTER)
-            out.append(("IR/Hide", "($here = max($here, %s)), !($here > 0.3)" % moves))
+            moves = ["`%s:%s`" % (d, (rename or {}).get(x, x)) for d in devices for x in POINTER + ("Thumb R",)]
+            moves += ["`%s:%s`" % (KEYBOARD, x) for x in KEY_POINTER if keyboard]
+            out.append(("IR/Hide", "($here = max($here, %s)), !($here > 0.3)" % " | ".join(moves)))
     return out
 
 
-def build(players, rename=None):
-    """-> {relative path under User/Config: {section: lines}}"""
+def build(players, rename=None, keyboard=True):
+    """-> {relative path under User/Config: {section: lines}}
+    Player 1 with no pad connected also gets the keyboard (keyboard=False: never)."""
     files = {}
     for kind, (conf, sec) in CONFIG.items():
         for fn in sorted(os.listdir(os.path.join(LAYOUTS, kind))):
             layout = read_layout(os.path.join(LAYOUTS, kind, fn))
+            keys = read_keyboard(kind, fn[:-4])[0] if keyboard else {}
             for n, (devs, on) in enumerate(players, 1):
-                lines = expand(layout, kind, devs, on, rename)
+                lines = expand(layout, kind, devs, on, rename, None if on or n > 1 else keys)
                 if fn == "default.ini":
                     files.setdefault(conf, {})[sec % n] = lines
                 else:
@@ -214,8 +247,19 @@ def players_now(dol):
     if learned != before:
         with open(memo, "w", encoding="utf-8") as f:
             json.dump(learned, f, indent=1)
-    for n, (devs, on) in enumerate(players, 1):
-        print("player %d: %s" % (n, devs[0] if on else "free, the next pad you plug in"))
+    real = [(n, d[0]) for n, (d, on) in enumerate(players, 1) if on]
+    if real:
+        print("%d pad%s connected:" % (len(real), "" if len(real) == 1 else "s"))
+        for n, dev in real:
+            print("  player %d: %s" % (n, dev))
+    else:
+        print("No pad connected: player 1 plays on the keyboard.")
+        for kind in ("Wiimote", "GCPad"):
+            for line in read_keyboard(kind)[1]:
+                print("  %s keys: %s" % ("Wii" if kind == "Wiimote" else "GameCube", line))
+    if len(real) < 4:
+        print("Players %s are empty. A pad you plug in takes the next empty player at once, no restart."
+              % ("%d to 4" % (len(real) + 1) if len(real) < 3 else "4"))
     return players
 
 

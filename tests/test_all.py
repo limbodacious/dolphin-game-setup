@@ -141,8 +141,44 @@ class Specs(unittest.TestCase):
                 self.assertGreaterEqual(int(lay[k + "/Dead Zone"]), 15, k)
         self.assertGreaterEqual(int(dict(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini")))["IR/Dead Zone"]), 25)
         lay = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
-        self.assertIn("IR/Hide", dict(pads.expand(lay, "Wiimote", ["XInput/1/Gamepad"], False)))
-        self.assertNotIn("IR/Hide", dict(pads.expand(lay, "Wiimote", ["XInput/1/Gamepad"], True)))
+        for on in (False, True):  # the pointer is hidden until its player clicks the right stick or moves it
+            hide = dict(pads.expand(lay, "Wiimote", ["XInput/1/Gamepad"], on))["IR/Hide"]
+            self.assertIn("XInput/1/Gamepad:Thumb R", hide)
+            self.assertIn("XInput/1/Gamepad:Right X-", hide)
+
+    def test_keyboard_when_no_pad(self):
+        out = pads.build(pads.assign([], []))
+        w1, w2 = out["WiimoteNew.ini"]["Wiimote1"], out["WiimoteNew.ini"]["Wiimote2"]
+        self.assertIn("DInput/0/Keyboard Mouse:J`", dict(w1)["Buttons/A"])
+        self.assertNotIn("Keyboard", " ".join(v for _, v in w2))  # only player 1
+        self.assertIn("DInput/0/Keyboard Mouse:W`", dict(out["GCPadNew.ini"]["GCPad1"])["Main Stick/Up"])
+        self.assertIn("DInput/0/Keyboard Mouse:H`", dict(out[os.path.join("Profiles", "Wiimote", "rhf-sideways-p1.ini")]["Profile"])["D-Pad/Up"])
+        for rel, sections in out.items():
+            if rel != "Dolphin.ini":
+                for lines in sections.values():
+                    self.assertEqual(profile_check.check_profile(lines, "GCPad" if "GCPad" in rel else "Wiimote", NAMES), ([], 0), rel)
+        for slots in ([0], [0, 1]):  # a connected pad: no keyboard
+            files = pads.build(pads.assign(slots, []))
+            self.assertNotIn("Keyboard", " ".join(v for _, v in files["WiimoteNew.ini"]["Wiimote1"]))
+
+    def test_gyro_only_for_pads_that_have_one(self):
+        lay = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
+        xbox = dict(pads.expand(lay, "Wiimote", ["XInput/0/Gamepad"], True))
+        self.assertFalse([k for k in xbox if k.startswith("IMUGyroscope")])
+        ps4 = dict(pads.expand(lay, "Wiimote", ["SDL/0/PS4 Controller"], True))
+        self.assertEqual(ps4["IMUGyroscope/Pitch Up"], "`SDL/0/PS4 Controller:Gyro Pitch Up`")
+        self.assertEqual(profile_check.check_profile(list(ps4.items()), "Wiimote", NAMES), ([], 0))
+
+    def test_pad_message_counts_real_pads(self):
+        import io, contextlib
+        for slots, text in (([], "No pad connected"), ([0], "1 pad connected"), ([0, 1], "2 pads connected")):
+            pads.xinput_slots = lambda s=slots: s
+            pads.other_pads = lambda: []
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                pads.players_now(os.path.join(pads.REPO, "tests"))
+            self.assertIn(text, buf.getvalue())
+            self.assertIn("Players %d to 4 are empty" % (len(slots) + 1), buf.getvalue())
 
 
 if __name__ == "__main__":

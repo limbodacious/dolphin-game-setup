@@ -60,7 +60,7 @@ def make_user(dol, user, plugged):
     # A missing Xbox-type pad comes first, as in a real late join.
     players = [(["DSUClient/%d/vpad" % i] if i + 1 in plugged else
                 ["XInput/%d/Gamepad" % i, "DSUClient/%d/vpad" % i], i + 1 in plugged) for i in range(4)]
-    files = pads.build(players, DSU)
+    files = pads.build(players, DSU, keyboard=False)
     files["Dolphin.ini"].update({
         "DSP": [("Volume", "0")], "Interface": [("ConfirmStop", "False"), ("OnScreenDisplayMessages", "True")],
         "Input": [("BackgroundInput", "True")], "General": [("HotkeysRequireFocus", "False")],

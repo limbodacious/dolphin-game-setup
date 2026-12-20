@@ -34,6 +34,7 @@ To undo everything: copy the files from the backup folder back, or delete `User\
 | `tests/test_all.py` | Planted mistakes the checker must catch, pad assignment, advice. Run after every change |
 | `ALL-SETTINGS.ini` | Every game-file setting, commented out, with default, description, allowed values and how many shipped files use it |
 | `GameSettings/` | Our game files. The repo is the source; `install` copies them |
+| `Layouts/Keyboard/` | Keys for player 1 when no pad is plugged in; same names as the layouts (`Wiimote.ini` is the default, `<layout name>.ini` is for one game) |
 | `Layouts/Wiimote/`, `Layouts/GCPad/` | Button layouts by position on the pad. `default.ini` is for every game without its own; `<name>.ini` becomes the profiles `<name>-p1` to `<name>-p4` |
 | `SCREENSHOTS.md` | The screenshots from setup day, written out |
 | `MY-DOLPHIN-SETTINGS.md` | My global settings from the screenshots, and the speed list |
@@ -62,7 +63,9 @@ Run `python scripts/pads.py apply` once with Dolphin closed (`install` does it t
 - **Why Wii games used to need a restart:** Dolphin reads "is there a Wii Remote here?" only when a game starts. So all four remotes and all four GameCube ports are on from the start, and an empty player slot already listens to the next pads that could appear.
 - **Run `apply` again** when you get a new kind of pad. Plug in one unknown pad at a time so its name can be learned.
 - **Xbox-type pads** (many third-party pads count as these) use XInput. **PlayStation and Switch pads** use SDL names. Tested here: two real Xbox-type pads are recognised, and pretend pads play. PlayStation and Switch pads are covered by automated tests only, not by a real pad.
-- **Side effect:** a game sees four players connected even when fewer are playing. The pointer of an empty slot stays hidden until that player moves it.
+- **Side effect:** a game sees four players connected even when fewer are playing.
+- **Pointer:** hidden until its player clicks the right stick (press it down) or moves it, then it stays. On pads with a gyro (PlayStation, Switch) tilting the pad moves the pointer too, and clicking the right stick recentres it. Xbox-type pads have no gyro: the right stick moves the pointer. Not yet tested with a real PlayStation or Switch pad.
+- **No pad plugged in:** player 1 plays on the keyboard, next to the pad buttons, so the first pad you plug in works at once and the keyboard keeps working too. Keys are in `Layouts/Keyboard/` (`Wiimote.ini`, `GCPad.ini`; a file named like a layout, for example `rhf-sideways.ini`, is used for that game). `pads.py list` prints the keys. Wii default: WASD = Nunchuk stick, arrow keys = pointer, J = A, K = B, U = 1, I = 2, Q = -, E = +, Tab = Home, T/G/F/H = D-pad, Space = shake, Left Shift = C, Left Ctrl = Z, P = recentre. The keyboard is tested by automated checks (names exist in Dolphin's source, profile check passes), not yet pressed on a real keyboard.
 - **Worn sticks:** the layouts ignore small stick movement (`Dead Zone`). Without it, a stick resting at 0.15 pushed the pointer off the screen.
 - A pad unplugged mid-game can make Dolphin renumber Xbox-type pads. If the wrong player moves, restart the game.
 
