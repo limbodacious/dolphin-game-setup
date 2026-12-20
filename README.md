@@ -6,7 +6,7 @@ Makes Wii and GameCube games in the Dolphin emulator play with any gamepad, or w
 
 1. **Get Python.** Download it from [python.org/downloads](https://www.python.org/downloads/), run the installer and click **Install Now**.
 2. **Get Dolphin.** Download Dolphin for Windows from [dolphin-emu.org/download](https://dolphin-emu.org/download/) (tested with version 2609b) and unzip it into a folder named `dolphin`. Inside that folder, next to `Dolphin.exe`, make an empty file named `portable.txt`: right-click > New > Text Document, and name it `portable` (Windows adds the `.txt` itself). It keeps Dolphin's settings and saves in that folder.
-3. **Get this folder.** Unzip it next to the `dolphin` folder and name it `dolphin-game-setup`, so you have:
+3. **Get this folder.** On [this page on GitHub](https://github.com/limbodacious/dolphin-game-setup), click the green **Code** button, then **Download ZIP**. Unzip it next to the `dolphin` folder and name it `dolphin-game-setup` (GitHub calls it `dolphin-game-setup-main`), so you have:
    ```
    dolphin\              (Dolphin.exe is in here)
    dolphin-game-setup\   (Install.bat is in here)
