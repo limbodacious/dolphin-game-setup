@@ -12,6 +12,7 @@ Steps, separated by ';' (players 1 to 4; buttons by position, e.g. Button A = bo
   hold 1 Trigger R  / release 1 ...     stick 1 Left X 1   -1 to 1
   tap 1 Button A + Button B             both at the same moment (some games insist on that)
   plug 2 / unplug 2 a pad joins or leaves while the game runs
+  tilt 1 40         hold the pad with its front edge raised 40 degrees (as in the hands); gyro 1 30 0 0: turn it
 """
 import argparse, ctypes, glob, os, re, shutil, statistics, subprocess, sys, tempfile, time
 from ctypes import wintypes
@@ -184,6 +185,10 @@ def run(dol, game, steps, outdir, plugged, options=(), keyboard=False):
                     print("%-28s %s" % (step, dst))
                 else:
                     print("%-28s no screenshot" % step)
+            elif word in ("tilt", "gyro"):
+                n, *vals = rest.split()
+                getattr(vp, word)(int(n) - 1, *map(float, vals))
+                print(step)
             elif word in ("plug", "unplug"):
                 getattr(vp, word)(int(rest) - 1)
                 print(step)

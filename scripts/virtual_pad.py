@@ -6,7 +6,7 @@ In Dolphin the pads are named DSUClient/<0-3>/<server name>. Standard library on
 
     pads = VirtualPads(); pads.plug(0); pads.press(0, "Cross"); pads.tap(0, "Options"); pads.close()
 """
-import binascii, socket, struct, threading, time
+import binascii, math, socket, struct, threading, time
 
 PORT = 26761
 # control name in Dolphin -> offset in the packet's 12 analog button bytes
@@ -28,7 +28,7 @@ class VirtualPads:
 
     def plug(self, i):
         with self.lock:
-            self.state[i] = {"down": set(), "stick": [128] * 4}
+            self.state[i] = {"down": set(), "stick": [128] * 4, "motion": [0, -1, 0, 0, 0, 0]}
 
     def unplug(self, i):
         with self.lock:
@@ -54,6 +54,17 @@ class VirtualPads:
         """value -1..1; name "Left X", "Left Y", "Right X" or "Right Y" (up and right are positive)."""
         with self.lock:
             self.state[i]["stick"][STICKS[name]] = max(0, min(255, round(128 + 127 * value)))
+
+    def tilt(self, i, pitch):
+        """Hold the pad still with its front edge raised by pitch degrees (negative: lowered). 0 = flat."""
+        a = math.radians(pitch)
+        with self.lock:
+            self.state[i]["motion"][:3] = [0, -math.cos(a), math.sin(a)]
+
+    def gyro(self, i, pitch=0, yaw=0, roll=0):
+        """Turning speed in degrees per second (DSU order: pitch, yaw, roll)."""
+        with self.lock:
+            self.state[i]["motion"][3:] = [pitch, yaw, roll]
 
     def close(self):
         self.running = False
@@ -90,12 +101,12 @@ class VirtualPads:
                 continue
             next_send = time.monotonic() + 0.004
             with self.lock:
-                pads = [(i, set(s["down"]), list(s["stick"])) for i, s in self.state.items()]
+                pads = [(i, set(s["down"]), list(s["stick"]), list(s["motion"])) for i, s in self.state.items()]
             for addr, (seen, only) in list(self.clients.items()):
                 if time.monotonic() - seen > 5:
                     del self.clients[addr]
                     continue
-                for i, down, stick in pads:
+                for i, down, stick, motion in pads:
                     if only is not None and only != i:
                         continue
                     self.counter += 1
@@ -103,5 +114,5 @@ class VirtualPads:
                     bits = sum(b for n, b in BITS.items() if n in down)
                     body = (self._port(i, True) + b"\1" + struct.pack("<I", self.counter)
                             + bytes([bits, 0, int("PS" in down), 0]) + bytes(stick) + analog
-                            + bytes(12) + struct.pack("<Q6f", time.monotonic_ns() // 1000, 0, -1, 0, 0, 0, 0))
+                            + bytes(12) + struct.pack("<Q6f", time.monotonic_ns() // 1000, *motion))
                     self._send(addr, 0x100002, body)

@@ -178,10 +178,21 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
                 # The mouse moves the pointer only in mouse mode ($mouse, set in IR/Hide below), so a mouse
                 # resting off-centre does not pull the pad's pointer away from the centre.
                 val += " | " + ("(%s) * $mouse" % keys if key in IR_DIRS else keys)
-            if keyboard and key == "IMUIR/Recenter":
-                # Mouse mode holds the gyro centred: Dolphin multiplies the gyro's angle with the mouse's
-                # (WiimoteEmu.cpp, GetTotalTransformation), so a pad lying on the desk would shift the mouse pointer.
-                val += " | $mouse"
+            if key == "IMUIR/Recenter":
+                # The gyro is held centred (Recenter: yaw 0, pitch = how the pad is held now; Dynamics.cpp,
+                # EmulateIMUCursor) while the pointer is hidden and while the right stick is pushed. Dolphin adds
+                # the gyro's angle to the stick's (WiimoteEmu.cpp, GetTotalTransformation), so without this a pad held
+                # tilted in the hands points above the TV and the stick alone cannot bring the pointer back, and after
+                # a tilt the stick's rest point is no longer the centre. Now the stick always starts from the centre
+                # and the gyro moves the pointer from wherever the stick left it.
+                stick = " | ".join("deadzone(`%s:%s`, %s)" % (d, pad_name(d, x, rename), STICK_DEAD)
+                                   for d in devs for x in POINTER)
+                # "> 0.01": Dolphin reads a button as pressed only from 0.5 up (ControlReference::GetState<bool>),
+                # and a stick pushed halfway reads less than that past its dead zone.
+                val += " | ((%s) > 0.01) | !($here > 0.3)" % stick
+                if keyboard:
+                    # Mouse mode holds it too, so a pad lying on the desk does not shift the mouse pointer.
+                    val += " | $mouse"
         elif key in keyboard and "`" not in keyboard[key]:
             val = keyboard[key]  # a setting the keyboard changes, e.g. IR/Relative Input
         out.append((key, val))

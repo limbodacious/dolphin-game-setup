@@ -159,7 +159,10 @@ class Specs(unittest.TestCase):
         self.assertIn("Keyboard Mouse:Click 0`", w1d["IR/Hide"])
         self.assertNotIn("Keyboard", " ".join(v for _, v in w2))  # only player 1
         self.assertIn("DInput/0/Keyboard Mouse:W`", dict(out["GCPadNew.ini"]["GCPad1"])["Main Stick/Up"])
-        self.assertIn("DInput/0/Keyboard Mouse:RIGHT`", dict(out[os.path.join("Profiles", "Wiimote", "rhf-sideways-p1.ini")]["Profile"])["D-Pad/Up"])
+        rhf = dict(out[os.path.join("Profiles", "Wiimote", "rhf-p1.ini")]["Profile"])
+        self.assertIn("DInput/0/Keyboard Mouse:UP`", rhf["D-Pad/Up"])
+        self.assertNotIn("Options/Sideways Wiimote", rhf)  # upright: a sideways remote hides the pointer when the pad is tilted
+        self.assertEqual(rhf["Extension"], "None")
         for rel, sections in out.items():
             if rel != "Dolphin.ini":
                 for lines in sections.values():
@@ -176,8 +179,12 @@ class Specs(unittest.TestCase):
         # the mouse counts only in mouse mode, the stick always
         self.assertTrue(w1["IR/Right"].endswith("(`DInput/0/Keyboard Mouse:Cursor X+`) * $mouse"))
         self.assertIn("deadzone(`%s:Right X+`, 0.25)" % sw, w1["IR/Right"])
-        # mouse mode holds the gyro centred; a stick click recentres it
-        self.assertEqual(w1["IMUIR/Recenter"], "`%s:Thumb R` | $mouse" % sw)
+        # the gyro is held centred by a stick click, a pushed stick, a hidden pointer and mouse mode
+        rec = w1["IMUIR/Recenter"]
+        self.assertTrue(rec.startswith("`%s:Thumb R` | ((deadzone(`%s:Right X-`, 0.25)" % (sw, sw)), rec)
+        self.assertTrue(rec.endswith(") > 0.01) | !($here > 0.3) | $mouse"), rec)  # a half-pushed stick counts
+        self.assertNotIn("XInput", rec)  # only pads with a gyro
+        self.assertTrue(dict(pads.build([([sw], True)] * 2)["WiimoteNew.ini"]["Wiimote2"])["IMUIR/Recenter"].endswith("!($here > 0.3)"))
         hide = w1["IR/Hide"]
         on, off = hide.split(", 1, if(")[0], hide.split(", 1, if(")[1].split(", 0, $mouse")[0]
         self.assertTrue(hide.startswith("($mouse = if("))
