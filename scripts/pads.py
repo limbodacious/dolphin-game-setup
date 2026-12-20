@@ -126,6 +126,7 @@ def read_layout(path):
 KEYBOARD = "DInput/0/Keyboard Mouse"
 MOTION = ("IMUGyroscope/", "IMUAccelerometer/")  # only pads with a gyro have these inputs
 KEY_POINTER = ("Click 0", "Click 1")  # a mouse click also summons the pointer
+MOUSE_MOVES = ("Axis X-", "Axis X+", "Axis Y-", "Axis Y+")  # mouse movement since the last frame (DInputKeyboardMouse.cpp)
 IR_DIRS = ("IR/Up", "IR/Down", "IR/Left", "IR/Right")
 STICK_DEAD = 0.25  # a pad stick that rests at 0.15 must not push player 1's absolute pointer off centre
 
@@ -173,7 +174,14 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
             parts = [re.sub("`([^`]+)`", lambda m: m[0] if m[0].startswith("deadzone") else "`%s:%s`" % (d, pad_name(d, m[1], rename)), val) for d in devs]
             val = parts[0] if len(parts) == 1 else " | ".join("(%s)" % p if "&" in p else p for p in parts)
             if key in keyboard:
-                val += " | " + re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), keyboard[key])
+                keys = re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), keyboard[key])
+                # The mouse moves the pointer only in mouse mode ($mouse, set in IR/Hide below), so a mouse
+                # resting off-centre does not pull the pad's pointer away from the centre.
+                val += " | " + ("(%s) * $mouse" % keys if key in IR_DIRS else keys)
+            if keyboard and key == "IMUIR/Recenter":
+                # Mouse mode holds the gyro centred: Dolphin multiplies the gyro's angle with the mouse's
+                # (WiimoteEmu.cpp, GetTotalTransformation), so a pad lying on the desk would shift the mouse pointer.
+                val += " | $mouse"
         elif key in keyboard and "`" not in keyboard[key]:
             val = keyboard[key]  # a setting the keyboard changes, e.g. IR/Relative Input
         out.append((key, val))
@@ -183,8 +191,18 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
             # The pointer stays hidden until its player summons it: click the right stick, or move it.
             # (IR/Auto-Hide would also hide it whenever the player holds the pointer still.)
             moves = ["`%s:%s`" % (d, pad_name(d, x, rename)) for d in devices for x in POINTER + ("Thumb R",)]
-            moves += ["`%s:%s`" % (KEYBOARD, x) for x in KEY_POINTER if keyboard]
-            out.append(("IR/Hide", "($here = max($here, %s)), !($here > 0.3)" % " | ".join(moves)))
+            moves += ["`%s:%s`" % (KEYBOARD, x) for x in MOUSE_MOVES + KEY_POINTER if keyboard]
+            hide = "($here = max($here, %s)), !($here > 0.3)" % " | ".join(moves)
+            if keyboard:
+                # Mouse mode: on when the mouse moves or clicks, off when the right stick moves past its dead zone
+                # or is clicked. Off = the pointer comes from the stick and the gyro only, so a right-stick click
+                # puts it in the centre (player 1 is in absolute mode, where IR/Recenter does nothing: Cursor.cpp).
+                mouse = " | ".join("`%s:%s`" % (KEYBOARD, x) for x in MOUSE_MOVES + KEY_POINTER)
+                stick = " | ".join("deadzone(`%s:%s`, %s)" % (d, pad_name(d, x, rename), STICK_DEAD)
+                                   for d in devices for x in POINTER)
+                click = " | ".join("`%s:%s`" % (d, pad_name(d, "Thumb R", rename)) for d in devices)
+                hide = "($mouse = if((%s) > 0.01, 1, if((%s | %s) > 0.01, 0, $mouse))), %s" % (mouse, stick, click, hide)
+            out.append(("IR/Hide", hide))
     return out
 
 

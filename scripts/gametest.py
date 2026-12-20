@@ -44,7 +44,7 @@ def find_game(dol, gid):
     die("no game with ID %s in Dolphin's game folders" % gid)
 
 
-def make_user(dol, user, plugged):
+def make_user(dol, user, plugged, keyboard=False):
     src = os.path.join(dol, "User")
     for d in ("Wii", "GC", "GameSettings", "Cache", "Load"):
         if os.path.isdir(os.path.join(src, d)):
@@ -60,7 +60,7 @@ def make_user(dol, user, plugged):
     # A missing Xbox-type pad comes first, as in a real late join.
     players = [(["DSUClient/%d/vpad" % i] if i + 1 in plugged else
                 ["XInput/%d/Gamepad" % i, "DSUClient/%d/vpad" % i], i + 1 in plugged) for i in range(4)]
-    files = pads.build(players, DSU, keyboard=False)
+    files = pads.build(players, DSU, keyboard=keyboard)
     files["Dolphin.ini"].update({
         "DSP": [("Volume", "0")], "Interface": [("ConfirmStop", "False"), ("OnScreenDisplayMessages", "True")],
         "Input": [("BackgroundInput", "True")], "General": [("HotkeysRequireFocus", "False")],
@@ -132,10 +132,10 @@ def speed(user, mark):
     return txt
 
 
-def run(dol, game, steps, outdir, plugged, options=()):
+def run(dol, game, steps, outdir, plugged, options=(), keyboard=False):
     user = os.path.join(tempfile.mkdtemp(prefix="dolphin-test-"), "User")
     os.makedirs(user)
-    make_user(dol, user, plugged)
+    make_user(dol, user, plugged, keyboard)
     lost = missing_profiles(user, tool_header(dol, game).get("Game ID", "??????"))
     if lost:
         shutil.rmtree(os.path.dirname(user), ignore_errors=True)
@@ -226,6 +226,7 @@ def main():
     ap.add_argument("--steps", default="wait 30; shot; wait 10; shot")
     ap.add_argument("--pads", default="1", help="players with a pad at the start, e.g. 1,2")
     ap.add_argument("--out", help="folder for screenshots and the log")
+    ap.add_argument("--keyboard", action="store_true", help="player 1 also gets keyboard and mouse, as in real play")
     ap.add_argument("-C", action="append", default=[], metavar="System.Section.Key=Value", help="try a setting; the game file wins over it")
     a = ap.parse_args()
     dol = dol_dir(a)
@@ -233,7 +234,7 @@ def main():
         die("close Dolphin first, so the speed numbers mean something")
     out = os.path.abspath(a.out or tempfile.mkdtemp(prefix="dolphin-shots-"))
     os.makedirs(out, exist_ok=True)
-    run(dol, find_game(dol, a.game), a.steps, out, {int(x) for x in a.pads.split(",") if x}, a.C)
+    run(dol, find_game(dol, a.game), a.steps, out, {int(x) for x in a.pads.split(",") if x}, a.C, a.keyboard)
     print("files:", out)
 
 

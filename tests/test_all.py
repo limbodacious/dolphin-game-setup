@@ -169,6 +169,26 @@ class Specs(unittest.TestCase):
             self.assertIn("Keyboard", " ".join(v for _, v in files["Wiimote1"]))
             self.assertNotIn("Keyboard", " ".join(v for _, v in files["Wiimote2"]))
 
+    def test_mouse_mode_and_stick_click_recentre(self):
+        sw = "SDL/0/Nintendo Switch Pro Controller"
+        files = pads.build([([sw], True)] + [(["XInput/%d/Gamepad" % i], False) for i in (1, 2, 3)])["WiimoteNew.ini"]
+        w1, w2 = dict(files["Wiimote1"]), dict(files["Wiimote2"])
+        # the mouse counts only in mouse mode, the stick always
+        self.assertTrue(w1["IR/Right"].endswith("(`DInput/0/Keyboard Mouse:Cursor X+`) * $mouse"))
+        self.assertIn("deadzone(`%s:Right X+`, 0.25)" % sw, w1["IR/Right"])
+        # mouse mode holds the gyro centred; a stick click recentres it
+        self.assertEqual(w1["IMUIR/Recenter"], "`%s:Thumb R` | $mouse" % sw)
+        hide = w1["IR/Hide"]
+        on, off = hide.split(", 1, if(")[0], hide.split(", 1, if(")[1].split(", 0, $mouse")[0]
+        self.assertTrue(hide.startswith("($mouse = if("))
+        for x in pads.MOUSE_MOVES + pads.KEY_POINTER:  # mouse moves or clicks: mouse mode on
+            self.assertIn("Keyboard Mouse:%s`" % x, on)
+        self.assertIn("`%s:Thumb R`" % sw, off)  # stick click or stick move: off
+        self.assertIn("deadzone(`%s:Right Y-`, 0.25)" % sw, off)
+        self.assertNotIn("Keyboard", off)
+        self.assertNotIn("$mouse", " ".join(w2.values()))  # other players: unchanged
+        self.assertEqual(profile_check.check_profile(list(w1.items()), "Wiimote", NAMES), ([], 0))
+
     def test_nintendo_pad_buttons_follow_labels(self):
         sw, xb = "SDL/0/Nintendo Switch Pro Controller", "XInput/0/Gamepad"
         for dev, a in ((sw, "Button B"), (xb, "Button A")):
