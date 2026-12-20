@@ -47,7 +47,39 @@ BAD_VALUES = {("video_settings", "msaa"): (lambda v: v.strip() == "0",
 INFO_RE = re.compile(
     r"Info<(?P<type>[^;{]+?)>\s+(?P<name>\w+)\s*\{\s*\{\s*System::(?P<sys>\w+)\s*,\s*"
     r'"(?P<sec>[^"]*)"\s*,\s*"(?P<key>[^"]*)"\s*\}\s*,\s*(?P<def>.*?)\}\s*;', re.S)
+# Headers that define the named-option (enum) types used by settings.
+ENUM_HEADERS = ["VideoCommon/VideoConfig.h", "Core/PowerPC/PowerPC.h", "AudioCommon/Enums.h",
+                "Core/HW/EXI/EXI_Device.h", "Core/HW/HSP/HSP_Device.h", "DiscIO/Enums.h",
+                "Core/HW/SI/SI_Device.h", "Core/Config/MainSettings.h", "Core/HW/Wiimote.h"]
+# Source files read only to look up defaults of settings that GameConfigLoader.cpp maps by hand.
+EXTRA_SOURCES = ["Core/Config/WiimoteSettings.cpp", "Core/Config/SYSCONFSettings.cpp"]
+ENUM_RE = re.compile(r"enum\s+(?:class\s+)?(\w+)\s*(?::\s*[\w ]+?)?\s*\{([^}]*)\}", re.S)
+SI_RE = re.compile(r'Info<[^>]+>\{\{System::Main,\s*"Core",\s*"(SIDevice\d)"\},\s*SerialInterface::(\w+)\}')
 LEG_RE = re.compile(r'\{\{"(?P<sec>\w+)",\s*"(?P<key>\w+)"\},\s*\{Config::(?P<name>\w+)\.GetLocation')
+
+
+def parse_enums(tag):
+    """-> dict type name -> list of (name, value or None). Value is None when not a plain number."""
+    out = {}
+    for path in ENUM_HEADERS:
+        for m in ENUM_RE.finditer(fetch(tag, path)):
+            items, nxt = [], 0
+            for part in re.sub(r"//[^\n]*|/\*.*?\*/", "", m[2], flags=re.S).split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                name, _, val = part.partition("=")
+                name, val = name.strip(), val.strip()
+                if val:
+                    try:
+                        nxt = int(val, 0)
+                    except ValueError:
+                        nxt = None
+                items.append((name, nxt))
+                nxt = nxt + 1 if nxt is not None else None
+            if items:
+                out.setdefault(m[1], items)
+    return out
 
 
 def die(msg):
@@ -107,6 +139,15 @@ def load_settings(tag):
                 settings[k]["default"] += "  (varies by platform: %s)" % rec["default"]
             settings.setdefault(k, rec)
             names[m["name"]] = rec
+    for path in EXTRA_SOURCES:
+        for m in INFO_RE.finditer(fetch(tag, path)):
+            names.setdefault(m["name"], dict(section=ini_name(m["sys"], m["sec"]), key=m["key"],
+                             type=" ".join(m["type"].split()), default=" ".join(m["def"].split()),
+                             name=m["name"], file=os.path.basename(path)))
+    for m in SI_RE.finditer(fetch(tag, SOURCES[0])):
+        names["SI" + m[1]] = dict(section="Core", key=m[1], type="SerialInterface::SIDevices",
+                                  default=m[2], name=m[1], file="MainSettings.cpp")
+        settings[("core", m[1].lower())] = names["SI" + m[1]]
     # Legacy keys Dolphin maps by hand (e.g. [Core] HLE_BS2, [Controls] PadType0).
     for m in LEG_RE.finditer(fetch(tag, SOURCES[2])):
         k = (m["sec"].lower(), m["key"].lower())
@@ -114,6 +155,9 @@ def load_settings(tag):
         settings.setdefault(k, dict(section=m["sec"], key=m["key"], type=src["type"] if src else "option",
                                     default=src["default"] if src else "set it in the Dolphin GUI first", name=m["name"],
                                     file="GameConfigLoader.cpp"))
+    for m in re.finditer(r'\{"Controls",\s*"(PadType(\d))"\},\s*\{Config::GetInfoForSIDevice\(\d\)', fetch(tag, SOURCES[2])):
+        src = names["SISIDevice" + m[2]]
+        settings[("controls", m[1].lower())] = dict(src, section="Controls", key=m[1], name=m[1])
     for i in range(1, 5):  # per-game controller profiles, read by Dolphin from [Controls]
         for kind, tp in (("PadProfile", "GCPad"), ("WiimoteProfile", "Wiimote")):
             settings[("controls", ("%s%d" % (kind, i)).lower())] = dict(
@@ -133,18 +177,39 @@ def shipped_usage(dol):
     return use
 
 
-def allowed(rec):
+def enum_items(rec, enums):
+    return enums.get(rec["type"].split("::")[-1])
+
+
+def fmt_enum(items):
+    return " | ".join("%s = %s" % (v, n) if v is not None else n for n, v in items)
+
+
+def allowed(rec, enums):
     t = rec["type"]
     if t == "bool":
         return "True | False"
-    if t in ("int", "u32", "u16", "u8", "s32", "size_t", "float", "double", "std::string", "string"):
+    items = enum_items(rec, enums)
+    if items:
+        return "number: " + fmt_enum(items)
+    if t in ("int", "u32", "u16", "u8", "s32", "s16", "u64", "size_t", "float", "double", "std::string", "string"):
         return t.replace("std::", "")
-    return "%s (a named option; copy the exact text Dolphin writes when you set it in the GUI)" % t
+    return "%s (named options not found in the source; set it in the Dolphin GUI and copy what it writes)" % t
+
+
+def default_text(rec, enums):
+    d, items = rec["default"], enum_items(rec, enums)
+    if items:
+        name = d.split("::")[-1].split("  ")[0].strip()
+        for n, v in items:
+            if n == name and v is not None:
+                return "%s  (%s)" % (v, n)
+    return d
 
 
 def cmd_build(args):
     dol = dol_dir(args)
-    settings, use = load_settings(args.tag), shipped_usage(dol)
+    settings, use, enums = load_settings(args.tag), shipped_usage(dol), parse_enums(args.tag)
     secs, skipped = {}, 0
     for k, r in settings.items():
         if r.get("machine"):
@@ -162,8 +227,8 @@ def cmd_build(args):
     for sec in order:
         out.append("[%s]" % sec)
         for key, r, u in sorted(secs[sec], key=lambda x: x[0].lower()):
-            out.append("# %s = %s" % (key, r["default"]))
-            out.append("#   allowed: %s  | shipped files using it: %d" % (allowed(r), u))
+            out.append("# %s = %s" % (key, default_text(r, enums)))
+            out.append("#   allowed: %s  | shipped files using it: %d" % (allowed(r, enums), u))
         out.append("")
     with open(LIST, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out))
@@ -184,6 +249,7 @@ def cmd_check(args):
     if not re.fullmatch(r"[A-Z0-9]{4,6}", gid):
         die("ID looks wrong: %s (expected like SOME01)" % gid)
     settings = load_settings(args.tag)
+    enums = parse_enums(args.tag)
     by_key = {}
     for (_s, k), r in settings.items():
         by_key.setdefault(k, []).append(r["section"])
@@ -219,6 +285,10 @@ def cmd_check(args):
             bad = BAD_VALUES.get((sl, kl))
             if bad and bad[0](val):
                 print("  BAD VALUE      [%s] %s = %s: %s" % (sec, key, val, bad[1]))
+                problems += 1
+            items = enum_items(rec, enums)
+            if items and all(v is not None for _, v in items) and val.strip() not in {str(v) for _, v in items}:
+                print("  BAD VALUE      [%s] %s = %s: must be one of %s" % (sec, key, val, fmt_enum(items)))
                 problems += 1
             if sl == "controls" and re.match(r"(pad|wiimote)profile\d$", kl) and val:
                 sub = "GCPad" if kl.startswith("pad") else "Wiimote"
