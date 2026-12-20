@@ -149,10 +149,17 @@ class Specs(unittest.TestCase):
     def test_keyboard_when_no_pad(self):
         out = pads.build(pads.assign([], []))
         w1, w2 = out["WiimoteNew.ini"]["Wiimote1"], out["WiimoteNew.ini"]["Wiimote2"]
-        self.assertIn("DInput/0/Keyboard Mouse:J`", dict(w1)["Buttons/A"])
+        w1d = dict(w1)
+        self.assertIn("DInput/0/Keyboard Mouse:Click 0`", w1d["Buttons/A"])  # left click = A
+        self.assertIn("DInput/0/Keyboard Mouse:Click 1`", w1d["Buttons/B"])  # right click = B
+        self.assertIn("DInput/0/Keyboard Mouse:Cursor X+`", w1d["IR/Right"])  # the mouse is the pointer
+        self.assertIn("deadzone(`XInput/0/Gamepad:Right X+`, 0.25)", w1d["IR/Right"])  # the stick still works, without drift
+        self.assertEqual(w1d["IR/Relative Input"], "False")
+        self.assertEqual(dict(w2)["IR/Relative Input"], "True")  # other players: relative stick pointer
+        self.assertIn("Keyboard Mouse:Click 0`", w1d["IR/Hide"])
         self.assertNotIn("Keyboard", " ".join(v for _, v in w2))  # only player 1
         self.assertIn("DInput/0/Keyboard Mouse:W`", dict(out["GCPadNew.ini"]["GCPad1"])["Main Stick/Up"])
-        self.assertIn("DInput/0/Keyboard Mouse:H`", dict(out[os.path.join("Profiles", "Wiimote", "rhf-sideways-p1.ini")]["Profile"])["D-Pad/Up"])
+        self.assertIn("DInput/0/Keyboard Mouse:RIGHT`", dict(out[os.path.join("Profiles", "Wiimote", "rhf-sideways-p1.ini")]["Profile"])["D-Pad/Up"])
         for rel, sections in out.items():
             if rel != "Dolphin.ini":
                 for lines in sections.values():

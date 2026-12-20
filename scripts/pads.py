@@ -125,7 +125,9 @@ def read_layout(path):
 
 KEYBOARD = "DInput/0/Keyboard Mouse"
 MOTION = ("IMUGyroscope/", "IMUAccelerometer/")  # only pads with a gyro have these inputs
-KEY_POINTER = ("UP", "DOWN", "LEFT", "RIGHT")
+KEY_POINTER = ("Click 0", "Click 1")  # a mouse click also summons the pointer
+IR_DIRS = ("IR/Up", "IR/Down", "IR/Left", "IR/Right")
+STICK_DEAD = 0.25  # a pad stick that rests at 0.15 must not push player 1's absolute pointer off centre
 
 
 def has_gyro(dev):
@@ -156,10 +158,14 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
         else:
             devs = devices
         if "`" in val:
-            parts = [re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (d, (rename or {}).get(m[1], m[1])), val) for d in devs]
+            if keyboard and key in IR_DIRS:  # absolute pointer: the stick's own dead zone goes into the expression
+                val = re.sub("`([^`]+)`", lambda m: "deadzone(`%s`, %s)" % (m[0][1:-1], STICK_DEAD), val)
+            parts = [re.sub("`([^`]+)`", lambda m: m[0] if m[0].startswith("deadzone") else "`%s:%s`" % (d, (rename or {}).get(m[1], m[1])), val) for d in devs]
             val = parts[0] if len(parts) == 1 else " | ".join("(%s)" % p if "&" in p else p for p in parts)
             if key in keyboard:
-                val += " | `%s:%s`" % (KEYBOARD, keyboard[key].strip("`"))
+                val += " | " + re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), keyboard[key])
+        elif key in keyboard and "`" not in keyboard[key]:
+            val = keyboard[key]  # a setting the keyboard changes, e.g. IR/Relative Input
         out.append((key, val))
     if kind == "Wiimote":
         out.append(("Source", "1"))  # 1 = emulated remote, present from the start
@@ -187,7 +193,10 @@ def build(players, rename=None, keyboard=True):
                     files.setdefault(conf, {})[sec % n] = lines
                 else:
                     files[os.path.join("Profiles", kind, "%s-p%d.ini" % (fn[:-4], n))] = {"Profile": lines}
-    files["Dolphin.ini"] = {"Core": [("SIDevice%d" % i, "6") for i in range(4)]}  # 6 = standard GameCube pad
+    # 6 = standard GameCube pad. Dolphin prints "Wii Remote N connected/disconnected" on screen for each of the four
+    # remotes, and the game itself disconnects the ones it does not use. Only all on-screen messages can be switched off.
+    files["Dolphin.ini"] = {"Core": [("SIDevice%d" % i, "6") for i in range(4)],
+                            "Interface": [("OnScreenDisplayMessages", "False")]}
     return files
 
 
