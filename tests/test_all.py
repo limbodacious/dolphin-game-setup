@@ -174,6 +174,11 @@ class Specs(unittest.TestCase):
         for dev, a in ((sw, "Button B"), (xb, "Button A")):
             lines = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini")), "Wiimote", [dev], [True]))
             self.assertIn("`%s:%s`" % (dev, a), lines["Buttons/A"])
+        for fn in os.listdir(os.path.join(pads.LAYOUTS, "Wiimote")):  # every game's layout: label A = Wii A, ZR = B, stick = pointer
+            lines = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", fn)), "Wiimote", [sw], [True]))
+            self.assertEqual(lines["Buttons/A"], "`%s:Button B`" % sw, fn)
+            self.assertIn("`%s:Trigger R`" % sw, lines["Buttons/B"], fn)
+            self.assertIn("`%s:Right X+`" % sw, lines["IR/Right"], fn)
         gc = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "GCPad", "default.ini")), "GCPad", [sw], [True]))
         self.assertEqual(gc["Buttons/A"], "`%s:Button B`" % sw)
         self.assertEqual(gc["Buttons/X"], "`%s:Button Y`" % sw)
