@@ -52,7 +52,7 @@ Profile `rhf-sideways`, loaded by `User\GameSettings\SOME01.ini`.
 | Start, Back, Guide | +, -, Home |
 | D-pad | D-pad, turned to cancel the sideways rotation |
 
-If Micro-Row or Shrimp Shuffle glitches or freezes, delete the line `EFBToTextureEnable = True` from `SOME01.ini`. Dolphin's own file for this game sets it to False.
+`SOME01.ini` leaves `EFBToTextureEnable` at Dolphin's shipped False. The wiki says Micro-Row and Shrimp Shuffle freeze or glitch with it on.
 
 ## Settings for one game
 
