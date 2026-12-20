@@ -4,7 +4,7 @@ Tools and notes for setting up games in Dolphin 2609b. Private repo. Dolphin its
 
 ## Set up from zero
 
-For a new PC or a new person. Windows only. Steps 1 to 5 were run on a clean Dolphin folder on 2026-12-20.
+For a new PC or a new person. Windows only. Tested on 2026-12-20, on a copy of Dolphin without its `User` folder: the pad list, `install`, `check` and `specs.py`. Not tested: the Python and Dolphin downloads, the menu names, and the undo steps.
 
 1. Install Python 3 from python.org (tested with 3.14). Nothing else to install: the scripts use only what comes with Python.
 2. Download Dolphin 2609b for Windows x64 from dolphin-emu.org and unpack it to a folder named `dolphin`. Put an empty file named `portable.txt` next to `Dolphin.exe`; it keeps settings and saves in that folder.
