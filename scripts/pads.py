@@ -174,14 +174,15 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
 
 def build(players, rename=None, keyboard=True):
     """-> {relative path under User/Config: {section: lines}}
-    Player 1 with no pad connected also gets the keyboard (keyboard=False: never)."""
+    Player 1 always gets the keyboard too, so the file stays right whether or not a pad is plugged in
+    when Dolphin starts (keyboard=False: never)."""
     files = {}
     for kind, (conf, sec) in CONFIG.items():
         for fn in sorted(os.listdir(os.path.join(LAYOUTS, kind))):
             layout = read_layout(os.path.join(LAYOUTS, kind, fn))
             keys = read_keyboard(kind, fn[:-4])[0] if keyboard else {}
             for n, (devs, on) in enumerate(players, 1):
-                lines = expand(layout, kind, devs, on, rename, None if on or n > 1 else keys)
+                lines = expand(layout, kind, devs, on, rename, keys if n == 1 else None)
                 if fn == "default.ini":
                     files.setdefault(conf, {})[sec % n] = lines
                 else:
@@ -253,7 +254,7 @@ def players_now(dol):
         for n, dev in real:
             print("  player %d: %s" % (n, dev))
     else:
-        print("No pad connected: player 1 plays on the keyboard.")
+        print("No pad connected: player 1 plays on the keyboard (it is always on for player 1).")
         for kind in ("Wiimote", "GCPad"):
             for line in read_keyboard(kind)[1]:
                 print("  %s keys: %s" % ("Wii" if kind == "Wiimote" else "GameCube", line))

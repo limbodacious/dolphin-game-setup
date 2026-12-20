@@ -157,9 +157,10 @@ class Specs(unittest.TestCase):
             if rel != "Dolphin.ini":
                 for lines in sections.values():
                     self.assertEqual(profile_check.check_profile(lines, "GCPad" if "GCPad" in rel else "Wiimote", NAMES), ([], 0), rel)
-        for slots in ([0], [0, 1]):  # a connected pad: no keyboard
-            files = pads.build(pads.assign(slots, []))
-            self.assertNotIn("Keyboard", " ".join(v for _, v in files["WiimoteNew.ini"]["Wiimote1"]))
+        for slots in ([0], [0, 1]):  # a pad plugged in: player 1 still has the keyboard, player 2 never
+            files = pads.build(pads.assign(slots, []))["WiimoteNew.ini"]
+            self.assertIn("Keyboard", " ".join(v for _, v in files["Wiimote1"]))
+            self.assertNotIn("Keyboard", " ".join(v for _, v in files["Wiimote2"]))
 
     def test_gyro_only_for_pads_that_have_one(self):
         lay = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
