@@ -130,6 +130,16 @@ IR_DIRS = ("IR/Up", "IR/Down", "IR/Left", "IR/Right")
 STICK_DEAD = 0.25  # a pad stick that rests at 0.15 must not push player 1's absolute pointer off centre
 
 
+NINTENDO_SWAP = {"Button A": "Button B", "Button B": "Button A", "Button X": "Button Y", "Button Y": "Button X"}
+
+
+def pad_name(dev, name, rename=None):
+    """Input name on one device. A Nintendo pad's letters sit swapped against position (its A is on the right),
+    so the button labelled A is Wii A, the one labelled B is Wii B."""
+    name = (rename or {}).get(name, name)
+    return NINTENDO_SWAP.get(name, name) if "Nintendo" in dev else name
+
+
 def has_gyro(dev):
     return dev.startswith(("SDL/", "DSUClient/"))
 
@@ -160,7 +170,7 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
         if "`" in val:
             if keyboard and key in IR_DIRS:  # absolute pointer: the stick's own dead zone goes into the expression
                 val = re.sub("`([^`]+)`", lambda m: "deadzone(`%s`, %s)" % (m[0][1:-1], STICK_DEAD), val)
-            parts = [re.sub("`([^`]+)`", lambda m: m[0] if m[0].startswith("deadzone") else "`%s:%s`" % (d, (rename or {}).get(m[1], m[1])), val) for d in devs]
+            parts = [re.sub("`([^`]+)`", lambda m: m[0] if m[0].startswith("deadzone") else "`%s:%s`" % (d, pad_name(d, m[1], rename)), val) for d in devs]
             val = parts[0] if len(parts) == 1 else " | ".join("(%s)" % p if "&" in p else p for p in parts)
             if key in keyboard:
                 val += " | " + re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), keyboard[key])
@@ -172,7 +182,7 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
         if any(k.startswith("IR/") for k, _ in out):
             # The pointer stays hidden until its player summons it: click the right stick, or move it.
             # (IR/Auto-Hide would also hide it whenever the player holds the pointer still.)
-            moves = ["`%s:%s`" % (d, (rename or {}).get(x, x)) for d in devices for x in POINTER + ("Thumb R",)]
+            moves = ["`%s:%s`" % (d, pad_name(d, x, rename)) for d in devices for x in POINTER + ("Thumb R",)]
             moves += ["`%s:%s`" % (KEYBOARD, x) for x in KEY_POINTER if keyboard]
             out.append(("IR/Hide", "($here = max($here, %s)), !($here > 0.3)" % " | ".join(moves)))
     return out

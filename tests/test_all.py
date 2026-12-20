@@ -169,6 +169,15 @@ class Specs(unittest.TestCase):
             self.assertIn("Keyboard", " ".join(v for _, v in files["Wiimote1"]))
             self.assertNotIn("Keyboard", " ".join(v for _, v in files["Wiimote2"]))
 
+    def test_nintendo_pad_buttons_follow_labels(self):
+        sw, xb = "SDL/0/Nintendo Switch Pro Controller", "XInput/0/Gamepad"
+        for dev, a in ((sw, "Button B"), (xb, "Button A")):
+            lines = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini")), "Wiimote", [dev], [True]))
+            self.assertIn("`%s:%s`" % (dev, a), lines["Buttons/A"])
+        gc = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "GCPad", "default.ini")), "GCPad", [sw], [True]))
+        self.assertEqual(gc["Buttons/A"], "`%s:Button B`" % sw)
+        self.assertEqual(gc["Buttons/X"], "`%s:Button Y`" % sw)
+
     def test_gyro_only_for_pads_that_have_one(self):
         lay = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
         xbox = dict(pads.expand(lay, "Wiimote", ["XInput/0/Gamepad"], True))
