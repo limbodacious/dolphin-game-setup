@@ -1,4 +1,16 @@
-# Dolphin (my setup)
+# Dolphin game setup
+
+Tools and notes for setting up games in Dolphin 2609b. Private repo. Dolphin itself, games and saves are not in it; the portable Dolphin folder (DOL) is found next to this repo, or with `--dol` or `DOLPHIN_DIR`.
+
+## Repo layout
+
+| Path | What it is |
+|---|---|
+| `scripts/dolphin_settings.py` | `build` (make `ALL-SETTINGS.ini` from Dolphin's source), `check <ID>` (find wrong sections, unknown keys, bad values, missing profiles), `install` (copy game files and profiles into DOL, backing up what it replaces) |
+| `ALL-SETTINGS.ini` | Every game-file setting, commented out, with default and how many shipped files use it |
+| `GameSettings/`, `Profiles/` | Our game files and controller profiles. The repo is the source; `install` copies them to DOL |
+
+The paths below are inside DOL.
 
 Dolphin 2609b, the GameCube and Wii emulator, installed 2026-12-20 from the official site. Start it with `Dolphin.exe`.
 
