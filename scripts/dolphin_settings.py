@@ -9,16 +9,19 @@ Standard library only. Run from anywhere; paths come from the repo location.
                    parsed, every default and option list is resolved, and every
                    key in every shipped game file is recognised.
   check <ID>       Check DOL/User/GameSettings files for <ID> (e.g. SOME01):
-                   keys missing from the list, keys in the wrong section,
-                   values that are not valid options, missing controller
-                   profiles, and lines that override a shipped value.
-  install          Copy GameSettings/ and Profiles/ from this repo into
-                   DOL/User, backing up whatever they replace.
+                   unknown keys and sections, wrong or out-of-range values,
+                   double lines, missing controller profiles, mistakes inside
+                   those profiles, and lines that override a shipped value.
+  install          Copy GameSettings/ from this repo into DOL/User and write the
+                   controller layouts (pads.py), backing up what they replace.
 
 DOL (the portable Dolphin folder): --dol PATH, or env DOLPHIN_DIR, or the
 folder named "dolphin" next to this repo.
 """
-import argparse, datetime, os, re, shutil, sys, urllib.request
+import argparse, datetime, json, os, re, shutil, sys, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import profile_check, setting_info
 
 TAG = "2609b"  # Dolphin version the list is built from (override with --tag)
 RAW = "https://raw.githubusercontent.com/dolphin-emu/dolphin/%s/Source/Core/%s"
@@ -43,8 +46,8 @@ SYSNAME = {"Main": "Dolphin", "GCPad": "GCPad", "WiiPad": "Wiimote", "GCKeyboard
            "DualShockUDPClient": "DualShockUDPClient", "FreeLook": "FreeLook",
            "Achievements": "Achievements"}
 # Sections that hold codes/patches, not settings. check ignores them.
-CODE_SECTIONS = re.compile(r"^(ActionReplay|AR_|Gecko|Patches|OnFrame|WC24Patch|EmuState|Speedhacks|"
-                           r"ControllerInterface)", re.I)
+CODE_SECTIONS = re.compile(r"^(ActionReplay|AR_|Gecko|Patches|OnFrame|WC24Patch|EmuState|ControllerInterface)", re.I)
+DEAD_SECTIONS = {"speedhacks"}  # still in a few shipped files, but nothing in Dolphin 2609b reads it
 
 # --- Settings left out of the list: tied to this PC or to an account, never for a game file. ---
 _NAMES = {k.lower() for k in (
@@ -94,9 +97,6 @@ TEXT_OPTIONS = {
     ("core", "gfxbackend"): ["D3D", "D3D12", "OGL", "Vulkan", "Metal", "Null", "Software Renderer"],
     ("dsp", "backend"): ["Cubeb", "OpenAL", "ALSA", "Pulse", "OpenSLES", "WASAPI (Exclusive Mode)", "No Audio Output"],
 }
-# Values Dolphin accepts in the file but that do not mean what they look like.
-BAD_VALUES = {("video_settings", "msaa"): (lambda v: v.strip() == "0",
-              "MSAA = 0 is not a valid level; 1 means off")}
 
 # Headers that define the named-option (enum) types used by settings.
 ENUM_HEADERS = ["VideoCommon/VideoConfig.h", "Core/PowerPC/PowerPC.h", "AudioCommon/Enums.h",
@@ -122,12 +122,23 @@ _cache = {}
 
 
 def fetch(tag, path) -> str:
+    """One Dolphin source file. Kept in .cache/<tag>/ because a release tag never changes."""
     if (tag, path) not in _cache:
+        local = os.path.join(REPO, ".cache", tag, *path.split("/"))
+        if os.path.isfile(local):
+            with open(local, encoding="utf-8") as f:
+                _cache[(tag, path)] = f.read()
+            return _cache[(tag, path)]
         try:
             with urllib.request.urlopen(RAW % (tag, path), timeout=30) as r:
-                _cache[(tag, path)] = r.read().decode("utf-8", "replace")
+                text = r.read().decode("utf-8", "replace")
         except Exception as e:
             die("download failed for %s at tag %s: %s" % (path, tag, e))
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        with open(local + ".part", "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        os.replace(local + ".part", local)
+        _cache[(tag, path)] = text
     return _cache[(tag, path)]
 
 
@@ -177,7 +188,8 @@ def parse_enums(tag):
                         nxt = int(val, 0)
                     except ValueError:
                         nxt = None
-                items.append((name, nxt))
+                if not name.endswith("_COUNT"):  # only marks the end of the list, not an option
+                    items.append((name, nxt))
                 nxt = nxt + 1 if nxt is not None else None
             if items:
                 out.setdefault(m[1], items)
@@ -265,6 +277,9 @@ def shipped_usage(dol):
     return use
 
 
+INFO = setting_info.load()
+
+
 def enum_items(rec, enums):
     return enums.get(rec["type"].split("::")[-1])
 
@@ -285,7 +300,10 @@ def allowed(rec, enums, key):
     if items:
         return "number: " + fmt_enum(items)
     if t in PRIMS:
-        return t.replace("std::", "")
+        text, info = t.replace("std::", ""), setting_info.find(INFO, rec["section"], rec["key"])
+        if info and info[2]:
+            text += " %s (range from: %s)" % (info[2].replace("..", " to ").replace(",", " or "), setting_info.MARK[info[3]])
+        return text
     return "%s (options not found in the source)" % t
 
 
@@ -313,22 +331,28 @@ def cmd_build(args):
     out = ["# ALL-SETTINGS.ini - every Dolphin %s setting a game file can set." % args.tag,
            "# Made by scripts/dolphin_settings.py build. Do not edit by hand.",
            "# Every line is commented out. Remove the '#' only for a line that must differ.",
-           "# Format: '# Key = default'  then  '#   allowed: ...  | shipped files using it: N'.",
+           "# Format: '# Key = default', what it does, then '#   allowed: ...  | shipped files using it: N'.",
+           "# (unverified) = written from the name and general knowledge, not from Dolphin's menu or source.",
            "# Numbers for named options are what Dolphin writes to the file.",
            "# Dolphin ignores a right key in a wrong section without any error: check the [Section].",
            "# Defaults are for a Windows x64 desktop build.",
-           "# Controller profiles: Dolphin's source reads them under the pad's own section, so a game file",
-           "# should hold both [Controls] and [Wiimote.Controls] (or [GCPad.Controls]) lines. See README.",
+           "# Controller profiles: the [Controls] line loads the buttons. The same line under [Wiimote.Controls]",
+           "# only passes on the profile's Source line (is there a Wii Remote). Use both, for all 4 players.",
            "# %d settings listed; %d left out (list at the bottom: paths, addresses, accounts, dumps)." % (n, len(left)), ""]
     for sec in sorted(secs, key=lambda s: (("." in s), s.lower())):
         out.append("[%s]" % sec)
         for key, r, u, k in sorted(secs[sec], key=lambda x: x[0].lower()):
             out.append("# %s = %s" % (key, default_text(r, enums)))
+            info = setting_info.find(INFO, r["section"], r["key"])
+            if info:
+                out.append("#   %s%s" % (info[4], " (unverified)" if info[1] == "?" else ""))
             out.append("#   allowed: %s  | shipped files using it: %d" % (allowed(r, enums, k), u))
         out.append("")
     out.append("# LEFT OUT: tied to this PC or an account, never for a game file")
     for sec, key, why in sorted(left, key=lambda x: (x[0].lower(), x[1].lower())):
         out.append("#   [%s] %s  (%s)" % (sec, key, why))
+    if n < 150:
+        die("only %d settings found, so the source was not read properly; the old list is kept" % n)
     with open(LIST, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
     print("wrote %s: %d settings in %d sections, %d left out" % (LIST, n, len(secs), len(left)))
@@ -376,7 +400,7 @@ def cmd_verify(args):
             continue
         nfiles += 1
         for sec, key, val in parse_ini(os.path.join(d, fn)):
-            if CODE_SECTIONS.match(sec):
+            if CODE_SECTIONS.match(sec) or sec.lower() in DEAD_SECTIONS:
                 continue
             nkeys += 1
             sl, kl = sec.lower(), key.lower()
@@ -384,11 +408,28 @@ def cmd_verify(args):
             if sl not in valid or r is None:
                 bad("%s: [%s] %s is not in the list" % (fn, sec, key))
                 continue
-            items = enums.get(r["type"].split("::")[-1])
-            if items and all(v is not None for _, v in items) and val.strip() not in {str(v) for _, v in items}:
+            wrong = wrong_value(r, val, enums, (sl, kl))
+            if wrong:
                 nvals += 1
-                print("   note: %s: [%s] %s = %r is not a listed option (quirk in Dolphin's own file)" % (fn, sec, key, val))
+                print("   note: %s: [%s] %s = %r %s (quirk in Dolphin's own file)" % (fn, sec, key, val, wrong))
     print("   %d files, %d keys checked, %d odd values" % (nfiles, nkeys, nvals))
+    print("5. every listed setting has a description, every number a range")
+    marks = {"menu": 0, "code": 0, "?": 0}
+    for r in settings.values():
+        if r.get("machine"):
+            continue
+        info = setting_info.find(INFO, r["section"], r["key"])
+        if info is None:
+            bad("[%s] %s has no line in setting_info.txt" % (r["section"], r["key"]))
+            continue
+        marks[info[1]] += 1
+        if r["type"] in setting_info.INTS | setting_info.FLOATS and not info[2]:
+            bad("[%s] %s is a number without a range" % (r["section"], r["key"]))
+    names = ["%s/%s" % (r["section"], r["key"]) for r in settings.values()]
+    for line in INFO:
+        if not any(setting_info.find([line], *x.rsplit("/", 1)) for x in names):
+            bad("setting_info.txt describes %s, which does not exist" % line[0])
+    print("   %d from Dolphin's menu, %d from its source, %d unverified" % tuple(marks.values()))
     print("RESULT:", "PASS, no gaps found" if not fail else "FAIL, %d gap(s)" % fail)
     sys.exit(1 if fail else 0)
 
@@ -399,6 +440,49 @@ def game_files(gid, rev, base):
     if rev is not None:
         names.append("%sr%d.ini" % (gid, rev))
     return [os.path.join(base, n) for n in names]
+
+
+def wrong_value(rec, val, enums, key):
+    """What is wrong with a value, or None."""
+    if key in TEXT_OPTIONS:
+        return None if val in TEXT_OPTIONS[key] else "must be one of %s" % " | ".join(TEXT_OPTIONS[key])
+    items = enum_items(rec, enums)
+    if items and all(v is not None for _, v in items):
+        return None if val in {str(v) for _, v in items} else "must be one of %s" % fmt_enum(items)
+    info = setting_info.find(INFO, rec["section"], rec["key"])
+    return setting_info.wrong_value(rec["type"], val, info[2] if info else "")
+
+
+def read_lines(path):
+    """-> list of (line number, section, key or None, value or the raw line). Reads a file the way Dolphin does."""
+    out, sec = [], ""
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line[0] == "#":
+                continue
+            if line[0] == "[":
+                if "]" in line:
+                    sec = line[1:line.index("]")]
+                else:
+                    out.append((n, sec, None, line))
+            elif "=" in line:
+                k, v = (x.strip() for x in line.split("=", 1))
+                out.append((n, sec, k, v[1:-1] if len(v) > 1 and v[0] == v[-1] == '"' else v))
+            else:
+                out.append((n, sec, None, line))
+    return out
+
+
+def version_warning(dol, tag):
+    """Dolphin.exe holds its own version as text, so a changed Dolphin is noticed."""
+    exe = os.path.join(dol, "Dolphin.exe")
+    if os.path.isfile(exe):
+        with open(exe, "rb") as f:
+            if ("Dolphin %s\0" % tag).encode() not in f.read():
+                return ("Dolphin.exe is not version %s, so this list may be wrong. Run: dolphin_settings.py --tag <its version> "
+                        "verify, then build" % tag)
+    return None
 
 
 def cmd_check(args):
@@ -420,58 +504,94 @@ def cmd_check(args):
                 shipped[(s.lower(), k.lower())] = (v, os.path.basename(p))
     if not user:
         die("no game file for %s in DOL/User/GameSettings" % gid)
-    problems, notes, profiles = 0, 0, {}
+    problems, notes, profiles, unchecked = 0, 0, {}, 0
+
+    def problem(kind, text):
+        nonlocal problems
+        problems += 1
+        print("  %-15s %s" % (kind, text))
+
+    warn = version_warning(dol, args.tag)
+    if warn:
+        print("WARNING:", warn)
     for p in user:
         print("file:", os.path.basename(p))
-        for sec, key, val in parse_ini(p):
-            sl, kl = sec.lower(), key.lower()
+        seen = {}
+        for n, sec, key, val in read_lines(p):
             if CODE_SECTIONS.match(sec):
                 continue
+            if key is None:
+                problem("BROKEN LINE", "line %d: %r is not 'Key = value' or '[Section]'" % (n, val))
+                continue
+            sl, kl = sec.lower(), key.lower()
+            here = "line %d: [%s] %s" % (n, sec, key)
             if sl not in valid_secs:
-                print("  WRONG SECTION NAME  [%s] %s: Dolphin does not know this section" % (sec, key))
-                problems += 1
+                problem("WRONG SECTION", "%s: Dolphin does not know this section" % here)
                 continue
             rec = settings.get((sl, kl))
             if rec is None:
                 where = by_key.get(kl)
                 if where:
-                    print("  WRONG SECTION  %s is under [%s]; it belongs under [%s]" % (key, sec, " or ".join(where)))
+                    problem("WRONG SECTION", "%s belongs under [%s]" % (here, "] or [".join(where)))
                 else:
-                    print("  UNKNOWN KEY    [%s] %s is not a setting in Dolphin %s" % (sec, key, args.tag))
-                problems += 1
+                    problem("UNKNOWN KEY", "%s is not a setting in Dolphin %s" % (here, args.tag))
                 continue
             if rec.get("machine"):
-                print("  MACHINE-ONLY   [%s] %s belongs in your own Dolphin settings, not a game file" % (sec, key))
-                problems += 1
+                problem("MACHINE-ONLY", "%s belongs in your own Dolphin settings, not a game file" % here)
                 continue
-            bad = BAD_VALUES.get((sl, kl))
-            if bad and bad[0](val):
-                print("  BAD VALUE      [%s] %s = %s: %s" % (sec, key, val, bad[1]))
-                problems += 1
-            items = enum_items(rec, enums)
-            if items and all(v is not None for _, v in items) and val.strip() not in {str(v) for _, v in items}:
-                print("  BAD VALUE      [%s] %s = %s: must be one of %s" % (sec, key, val, fmt_enum(items)))
-                problems += 1
-            if (sl, kl) in TEXT_OPTIONS and val not in TEXT_OPTIONS[(sl, kl)]:
-                print("  BAD VALUE      [%s] %s = %s: must be one of %s" % (sec, key, val, " | ".join(TEXT_OPTIONS[(sl, kl)])))
-                problems += 1
-            if rec["type"] == "profile" and val:
-                kind = re.match(r"(pad|gba|wiimote)", kl)[1]
-                sub = {"pad": "GCPad", "gba": "GBA", "wiimote": "Wiimote"}[kind]
-                prof = os.path.join(dol, "User", "Config", "Profiles", sub, val + ".ini")
-                profiles[(key, sl != "controls")] = val
-                if not os.path.isfile(prof):
-                    print("  MISSING PROFILE  %s = %s: no %s" % (key, val, os.path.relpath(prof, dol)))
-                    problems += 1
+            if (sl, kl) in seen:
+                problem("DOUBLE LINE", "%s is already on line %d; only the last one counts" % (here, seen[(sl, kl)]))
+            seen[(sl, kl)] = n
+            if rec["type"] == "profile":
+                if val:
+                    profiles[(kl, sl != "controls")] = (key, val)
+                continue
+            wrong = wrong_value(rec, val, enums, (sl, kl))
+            if wrong:
+                problem("BAD VALUE", "%s = %s: %s" % (here, val, wrong))
             sh = shipped.get((sl, kl))
             if sh and sh[0].strip().lower() != val.strip().lower():
                 print("  overrides shipped  [%s] %s = %s (Dolphin ships %s in %s)" % (sec, key, val, sh[0], sh[1]))
                 notes += 1
-    for (kl, dotted), val in list(profiles.items()):
-        if not dotted and (kl, True) not in profiles:
-            sysname = "GCPad" if kl.lower()[:3] in ("pad", "gba") else "Wiimote"
-            print("  ADD LINE  [%s.Controls] %s = %s (Dolphin's source reads the profile under that section)" % (sysname, kl, val))
-            problems += 1
+
+    import pads  # here, because pads.py uses this file too
+    names, memo = list(pads.OFFICIAL.values()) + pads.LATE, os.path.join(dol, "User", "dolphin-game-setup-pads.json")
+    if os.path.isfile(memo):
+        with open(memo, encoding="utf-8") as f:
+            names += json.load(f).values()
+    folder = {"pad": "GCPad", "gba": "GBA", "wiimote": "Wiimote"}
+    has_source, done = {}, set()
+    for (kl, _dotted), (key, val) in profiles.items():
+        sub = folder[re.match("pad|gba|wiimote", kl)[0]]
+        path = os.path.join(dol, "User", "Config", "Profiles", sub, val + ".ini")
+        if (sub, val) in done:
+            continue
+        done.add((sub, val))
+        if not os.path.isfile(path):
+            problem("MISSING PROFILE", "%s = %s: there is no %s" % (key, val, os.path.relpath(path, dol)))
+            continue
+        lines = [(k, v) for _, s, k, v in read_lines(path) if s == "Profile" and k]
+        if not lines:
+            problem("BAD PROFILE", "%s.ini: no settings under [Profile]" % val)
+            continue
+        has_source[(sub, val)] = any(k == "Source" for k, _ in lines)
+        wrong, skipped = profile_check.check_profile(lines, sub, names)
+        unchecked += skipped
+        for w in wrong:
+            problem("BAD PROFILE", "%s.ini: %s" % (val, w))
+    for (kl, dotted), (key, val) in profiles.items():
+        kind = re.match("pad|gba|wiimote", kl)[0]
+        if dotted and (kl, False) not in profiles:
+            problem("ADD LINE", "[Controls] %s = %s (without it the buttons are not loaded)" % (key, val))
+        if not dotted and kind == "wiimote" and (kl, True) not in profiles and has_source.get(("Wiimote", val)):
+            problem("ADD LINE", "[Wiimote.Controls] %s = %s (without it the profile's Source line is not read)" % (key, val))
+    for kind in ("Pad", "Wiimote"):
+        have = [i for i in range(1, 5) if ("%sprofile%d" % (kind.lower(), i), False) in profiles]
+        if have and len(have) < 4:
+            problem("ADD LINE", "[Controls] %s: one profile line empties the buttons of every player without one"
+                    % ", ".join("%sProfile%d" % (kind, i) for i in range(1, 5) if i not in have))
+    if unchecked:
+        print("  not checked: %d profile line(s) for a keyboard or a rare attachment" % unchecked)
     print("%d problem(s), %d override(s) of shipped values" % (problems, notes))
     sys.exit(1 if problems else 0)
 
@@ -480,14 +600,11 @@ def cmd_install(args):
     dol = dol_dir(args)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     bak = os.path.join(dol, "User", "Backup-dolphin-game-setup", stamp)
-    jobs = []
-    for sub, dest in (("GameSettings", os.path.join(dol, "User", "GameSettings")),
-                      (os.path.join("Profiles", "Wiimote"), os.path.join(dol, "User", "Config", "Profiles", "Wiimote")),
-                      (os.path.join("Profiles", "GCPad"), os.path.join(dol, "User", "Config", "Profiles", "GCPad")),
-                      (os.path.join("Profiles", "GBA"), os.path.join(dol, "User", "Config", "Profiles", "GBA"))):
-        src = os.path.join(REPO, sub)
-        if os.path.isdir(src):
-            jobs += [(os.path.join(src, f), os.path.join(dest, f), sub) for f in os.listdir(src) if f.endswith(".ini")]
+    import pads
+    if pads.running():
+        die("close Dolphin first: it writes its own settings files when it closes")
+    src, dest = os.path.join(REPO, "GameSettings"), os.path.join(dol, "User", "GameSettings")
+    jobs = [(os.path.join(src, f), os.path.join(dest, f), "GameSettings") for f in sorted(os.listdir(src)) if f.endswith(".ini")]
     for s, d, sub in jobs:
         if os.path.isfile(d):
             with open(s, "rb") as a, open(d, "rb") as b:
@@ -501,6 +618,7 @@ def cmd_install(args):
             print("new      ", os.path.relpath(d, dol))
         os.makedirs(os.path.dirname(d), exist_ok=True)
         shutil.copy2(s, d)
+    pads.apply(dol)  # the game files name profiles that only exist after this
 
 
 def main():

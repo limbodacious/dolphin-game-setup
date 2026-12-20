@@ -1,0 +1,300 @@
+# What each setting does, in plain words. One line each: Section/Key | source | range | text
+# source: menu = Dolphin's own help text or menu label; code = read in Dolphin's source how it is used;
+#         ? = unverified, from the name and general knowledge only. Same marks for a range, after it in brackets.
+# A * covers every key that fits; the first line that fits wins. Used by dolphin_settings.py build and check.
+Achievements.Achievements/ChallengeIndicatorsEnabled | ? || Shows an icon while a RetroAchievements challenge is running.
+Achievements.Achievements/DiscordPresenceEnabled | ? || Shows your RetroAchievements progress on Discord.
+Achievements.Achievements/Enabled | ? || Turns on RetroAchievements (needs an account).
+Achievements.Achievements/EncoreEnabled | ? || Lets you earn achievements again that you already have.
+Achievements.Achievements/HardcoreEnabled | ? || Strict achievement mode: no save states, cheats or slow motion.
+Achievements.Achievements/LeaderboardTrackerEnabled | ? || Shows the running score or time of a leaderboard try.
+Achievements.Achievements/ProgressEnabled | ? || Shows progress messages for achievements that count something.
+Achievements.Achievements/SpectatorEnabled | ? || Watches achievements without sending anything to the server.
+Achievements.Achievements/UnofficialEnabled | ? || Also loads achievements that are not approved yet.
+Controls/WiimoteProfile* | code || Loads a saved button layout for that player's Wii Remote from User/Config/Profiles/Wiimote, for this game only.
+Controls/PadProfile* | code || Loads a saved button layout for that player's GameCube pad from User/Config/Profiles/GCPad, for this game only.
+Controls/GBAProfile* | code || Loads a saved button layout for that player's built-in Game Boy Advance from User/Config/Profiles/GBA, for this game only.
+*.Controls/*Profile* | code || Only passes on the settings stored in that profile besides the buttons, such as Source (is there a Wii Remote). The buttons come from the same line under [Controls].
+Controls/PadType* | ? || Old name for Core/SIDevice: what is plugged into that GameCube port.
+Controls/WiimoteSource* | ? || Old name for Wiimote.WiimoteN/Source: is there a Wii Remote, and is it emulated or real.
+Core/AccurateCPUCache | menu || Copies how the console's memory cache works. Very slow; only for the few games that need it.
+Core/AccurateFmadds | ? || Exact rounding for one kind of maths. Off is a little faster but can break replays and physics.
+Core/AccurateNaNs | ? || Exact handling of "not a number" results. Slower; a few games need it.
+Core/AdapterRumble* | ? || Rumble for a real GameCube pad on the USB adapter, per port.
+Core/ARAMExpansionSize | code | 0..0x4000000 [?] | Size in bytes of the emulated sound-memory expansion. Rounded up to a power of 2.
+Core/AudioBufferSize | menu | 16..512 [menu] | How much sound is kept ready, in ms. Lower = less delay, more crackle.
+Core/AudioFillGaps | menu || Repeats sound during slowdowns so it does not stutter.
+Core/AudioLatency | menu | 0..200 [menu] | Sound delay in ms. Higher can cure crackling. Only some sound systems use it.
+Core/AudioPreservePitch | menu || Keeps the normal pitch when the game runs faster or slower.
+Core/AutoDiscChange | menu || Swaps discs by itself for two-disc games.
+Core/BBA_XLINK_CHAT_OSD | ? || Shows XLink Kai chat messages on the screen.
+Core/CorrectTimeDrift | ? || Catches up after a slowdown so the game clock matches the real clock.
+Core/CPUCore | ? || How the console's processor is emulated. JIT is the fast one; the others are for debugging.
+Core/CPUThread | menu || Dual core: processor and graphics work on two threads. Usually much faster; can cause rare freezes.
+Core/CustomRTCValue | ? | 0..0xFFFFFFFF [code] | The date and time the game sees, in seconds since 1970. Needs EnableCustomRTC.
+Core/DefaultISO | ? || Game that starts when Dolphin opens without a choice.
+Core/DisableICache | code || Turns off the emulated instruction cache. Only for games whose shipped file sets it.
+Core/DivByZeroExceptions | code || Lets the game notice a division by zero. Only a few games need it.
+Core/DPL2Decoder | menu || Turns Dolby Pro Logic II sound into 5.1 surround. Only some sound systems.
+Core/DPL2Quality | menu || Quality of that surround decoding. Higher adds sound delay.
+Core/DSPHLE | menu || Fast sound emulation. Off = exact but much slower.
+Core/EmulationSpeed | code | 0..10 [?] | Speed limit: 1 = normal, 0.5 = half, 0 = no limit.
+Core/EnableCheats | menu || Master switch for cheat codes.
+Core/EnableCustomRTC | menu || Uses your own date and time (CustomRTCValue) for the game.
+Core/EnableSaveStates | ? || Allows save states in online play.
+Core/EnableWiiLink | menu || Uses the WiiLink service for the closed WiiConnect24 channels.
+Core/FallbackRegion | ? || Region used when a program does not say which one it is.
+Core/FastDiscSpeed | menu || Skips waiting for the disc: shorter loading. Can crash some games. True = fast, False = as the console.
+Core/Fastmem | ? || Fast memory access. Off is much slower; for debugging.
+Core/FastmemArena | ? || Reserves the memory block that fast memory access needs. Leave on.
+Core/FloatExceptions | code || Lets the game notice invalid maths. Only a few games need it.
+Core/FPRF | menu || Extra maths flags a few games need. Slower when on.
+Core/GameCubeLanguage | ? | 0..5 [?] | Old name for SelectedLanguage.
+Core/GFXBackend | menu || Which graphics system draws the game (D3D = Direct3D 11, D3D12, OGL = OpenGL, Vulkan).
+Core/GPUDeterminismMode | ? || Makes the graphics thread repeatable for recordings and online play. auto is right for normal play.
+Core/HLE_BS2 | menu || Skips the GameCube start screen.
+Core/HSPDevice | ? || What is plugged into the GameCube's high-speed port (used by the Game Boy Player).
+Core/JITFollowBranch | code || Speed trick for the processor emulation. Leave on.
+Core/LargeEntryPointsMap | ? || Faster jumps in the processor emulation, for more memory. Leave on.
+Core/LoadGameIntoMemory | menu || Copies the whole game into memory. Helps a slow disk; needs a lot of memory.
+Core/LowDCBZHack | code || Ignores some memory clears. Only for the few games whose shipped file sets it.
+Core/MaxFallback | code | 0..10000 [?] | How many ms the game may fall behind before Dolphin stops trying to catch up.
+Core/MEM1Size | menu | 25165824..67108864 [menu] | Main memory in bytes (24 to 64 MB). Needs RAMOverrideEnable. Breaks many games.
+Core/MEM2Size | menu | 67108864..134217728 [menu] | Extra Wii memory in bytes (64 to 128 MB). Needs RAMOverrideEnable. Breaks many games.
+Core/MemoryCardSize | code | -1..4 [code] | Memory card size: 0 = 59 blocks, each step doubles it, -1 = 2043 (biggest). For games that fail on big cards.
+Core/MMU | menu || Full memory translation. Needed by a few games; slower.
+Core/Overclock | menu | 0.01..5 [menu] | Speed of the console's processor: 1 = normal, 1.5 = 150%. Needs OverclockEnable. Above 1 costs your PC more.
+Core/OverclockEnable | menu || Turns the Overclock value on.
+Core/OverrideBootIOS | code | -1..255 [?] | Forces a Wii system version at start. -1 = what the game asks for.
+Core/OverrideRegionSettings | menu || Allows a language the game was not made for. Can crash.
+Core/PageTableFastmem | code || Fast memory access for games that need MMU. Leave on unless a shipped file turns it off.
+Core/PAL60 | menu || European games at 60 Hz instead of 50 Hz.
+Core/PauseOnPanic | menu || Stops the game at a serious memory error. Slower.
+Core/PrecisionFrameTiming | menu || Smoother frame timing for a little more power use.
+Core/ProgressiveScan | menu || Progressive picture for GameCube games that support it.
+Core/RAMOverrideEnable | menu || Turns the MEM1Size and MEM2Size values on. Breaks many games.
+Core/RealWiiRemoteRepeatReports | ? || Repeats the last input of a real Wii Remote when none arrives. Off for a few games.
+Core/RushFramePresentation | ? || Shows a frame as early as possible: less input delay, less even timing.
+Core/SelectedLanguage | ? | 0..5 [?] | Language GameCube games see: 0 English, 1 German, 2 French, 3 Spanish, 4 Italian, 5 Dutch.
+Core/SerialPort* | ? || What is plugged into the GameCube serial port, for example a network adapter.
+Core/SIDevice* | ? || What is plugged into that GameCube port: 0 = nothing, 6 = standard pad.
+Core/SimulateKonga* | ? || Makes a real pad on the USB adapter act as DK Bongos, per port.
+Core/SkipIPL | ? || Skips the GameCube start screen.
+Core/SlotA | ? || What is in memory card slot A.
+Core/SlotB | ? || What is in memory card slot B.
+Core/SmoothEarlyPresentation | ? || Evens out frame timing when frames are shown early.
+Core/SyncGPU | menu || Keeps the two dual core threads in step. Cures random freezes; slower.
+Core/SyncGpuMaxDistance | code | 0..10000000 [?] | SyncGPU: how far the processor may run ahead.
+Core/SyncGpuMinDistance | code | -10000000..0 [?] | SyncGPU: how far the graphics may run ahead.
+Core/SyncGpuOverclock | code | 0.01..10 [?] | SyncGPU: counts the graphics chip as faster (above 1) or slower.
+Core/SyncOnSkipIdle | ? || Waits for the graphics thread whenever the game idles. Prevents dual core freezes.
+Core/TimingVariance | code | 0..10000 [?] | How uneven frame timing may get, in ms, to keep the speed up.
+Core/VIOverclock | menu | 0.01..5 [menu] | Changes how often the game draws: 1 = normal. Needs VIOverclockEnable. Many games speed up or break.
+Core/VIOverclockEnable | menu || Turns the VIOverclock value on.
+Core/WiiKeyboard | menu || Connects an emulated USB keyboard. Can slow some games.
+Core/Wiimote?AudioOutput* | ? || Sound of that Wii Remote's speaker: on or off, and to which device.
+Core/WiimoteAudioRoutingEnabled | menu || Sends each Wii Remote's speaker sound to its own device.
+Core/WiimoteContinuousScanning | ? || Keeps looking for real Wii Remotes over Bluetooth.
+Core/WiimoteControllerInterface | ? || Offers real Wii Remotes as ordinary input devices.
+Core/WiimoteEnableSpeaker | ? || Plays sound on a real Wii Remote's speaker.
+Core/WiiNusShopUrl | ? || Address used for Wii system downloads.
+Core/WiiSDCard | menu || Puts an SD card in the emulated Wii.
+Core/WiiSDCardAllowWrites | menu || Lets games write to that SD card.
+Core/WiiSDCardEnableFolderSync | menu || Copies a folder to the SD card at the start and back at the end.
+Core/WiiSDCardFilesize | ? | 0..34359738368 [?] | Size of the SD card file in bytes. 0 = automatic.
+Display/DisableScreenSaver | menu || Keeps the PC's screensaver off while you play.
+Display/Fullscreen | menu || Starts in fullscreen.
+Display/FullscreenDisplayRes | ? || Screen resolution in fullscreen. Auto = the desktop's.
+Display/KeepWindowOnTop | menu || Keeps the game window above all others.
+Display/RenderToMain | menu || Draws the game inside Dolphin's main window.
+Display/RenderWindowAutoSize | menu || Sizes the window to the internal resolution.
+Display/RenderWindowHeight | ? | 1..16384 [?] | Height of the game window.
+Display/RenderWindowWidth | ? | 1..16384 [?] | Width of the game window.
+Display/RenderWindowXPos | ? | -32768..32767 [?] | Position of the game window from the left.
+Display/RenderWindowYPos | ? | -32768..32767 [?] | Position of the game window from the top.
+Dolphin.Analytics/* | ? || Anonymous usage statistics for the Dolphin team. Not a game setting.
+Dolphin.AutoUpdate/HashOverride | ? || For testing Dolphin's updater. Not a game setting.
+Dolphin.BluetoothPassthrough/Enabled | ? || Gives a real Bluetooth adapter to the emulated Wii, for real Wii Remotes.
+Dolphin.Debug/JitEnableProfiling | ? || Measures the processor emulation. For developers; slow.
+Dolphin.Debug/Jit* | ? || Turns off one part of the fast processor emulation. For developers; slow.
+Dolphin.EmulatedUSBDevices/EmulateInfinityBase | ? || Emulates the Disney Infinity base.
+Dolphin.EmulatedUSBDevices/EmulateLogitechMic* | ? || Emulates a Logitech USB microphone.
+Dolphin.EmulatedUSBDevices/EmulateSkylanderPortal | ? || Emulates the Skylanders portal.
+Dolphin.EmulatedUSBDevices/EmulateWiiSpeak | ? || Emulates the Wii Speak microphone.
+Dolphin.EmulatedUSBDevices/*Muted | ? || Mutes that emulated microphone.
+Dolphin.EmulatedUSBDevices/*VolumeModifier | ? | -32768..32767 [?] | Makes that emulated microphone louder or quieter. 0 = unchanged.
+Dolphin.FifoPlayer/* | ? || For the graphics recording player, a developer tool.
+Dolphin.GameList/* | ? | 0..1000 [?] | Look of Dolphin's game list (columns, filters, sorting). No effect inside a game.
+Dolphin.GBA/* | ? || Files for the emulated Game Boy Advance.
+Dolphin.General/EnablePlayTimeTracking | menu || Counts how long you play each game.
+Dolphin.General/GDBSocket | ? || Connection for a debugger.
+Dolphin.General/HotkeysRequireFocus | menu || Hotkeys only work while the game window is active.
+Dolphin.General/ShowFrameCount | menu || Shows how many frames have passed.
+Dolphin.General/ShowLag | menu || Counts frames in which the game did not read the controller.
+Dolphin.General/UseDiscordPresence | ? || Shows the current game on Discord.
+Dolphin.General/UseGameCovers | menu || Downloads box covers for the game list.
+Dolphin.Input/BackgroundInput | ? || Controllers keep working when the window is not active.
+Dolphin.Interface/AbortOnPanicAlert | ? || Closes Dolphin at a serious error. For testing.
+Dolphin.Interface/ConfirmStop | menu || Asks before it stops a game.
+Dolphin.Interface/CursorVisibility | menu || When the mouse pointer is visible over the game.
+Dolphin.Interface/DebugModeEnabled | ? || Shows Dolphin's debugging tools.
+Dolphin.Interface/LanguageCode | ? || Language of Dolphin's own menus.
+Dolphin.Interface/LockCursor | menu || Keeps the mouse pointer inside the game window.
+Dolphin.Interface/OnScreenDisplayMessages | menu || Shows Dolphin's short messages over the game.
+Dolphin.Interface/PauseOnFocusLost | menu || Pauses when you switch to another window.
+Dolphin.Interface/ShowActiveTitle | menu || Shows the game's name in the title bar.
+Dolphin.Interface/SkipNKitWarning | ? || Hides the warning about games in NKit format.
+Dolphin.Interface/ThemeName | menu || Look of Dolphin's buttons.
+Dolphin.Interface/UseBuiltinTitleDatabase | menu || Uses Dolphin's own list of game names.
+Dolphin.Interface/UseHighContrastTooltips | ? || Help texts with stronger contrast.
+Dolphin.Interface/UsePanicHandlers | menu || Stops and tells you about errors. Off = ignores them.
+Dolphin.Movie/Author | ? || Name stored in input recordings.
+Dolphin.Movie/PauseMovie | ? || Pauses at the end of an input recording.
+Dolphin.Movie/ShowInputDisplay | menu || Shows on screen which buttons are pressed.
+Dolphin.Movie/ShowMovieWindow | menu || Shows a window with facts about input recordings.
+Dolphin.Movie/ShowRerecord | menu || Shows how often a recording was overwritten.
+Dolphin.Movie/ShowRTC | menu || Shows the system clock.
+Dolphin.Network/NetworkTimeout | code | 0..86400 [?] | Seconds before a Wii network connection gives up.
+Dolphin.Network/SSLVerifyCertificates | ? || Checks that secure Wii servers are genuine.
+Dolphin.SDL_Hints/* | ? || Switches for SDL, the part that reads PlayStation, Switch and other pads. Empty = SDL's own choice.
+Dolphin.Settings/OSDFontSize | menu | 12..40 [menu] | Text size of Dolphin's messages over the game.
+DSP/Backend | menu || Which sound system plays the game. WASAPI exclusive mode takes over the speakers: other programs go silent.
+DSP/CaptureLog | ? || Records the sound chip's work. For developers.
+DSP/DSPThread | ? || Sound on its own thread. Only helps exact sound emulation; little gain on a 2-core PC.
+DSP/EnableJIT | code || Faster exact sound emulation. Only matters with DSPHLE = False.
+DSP/Muted | ? || No sound.
+DSP/MuteOnDisabledSpeedLimit | menu || Mutes the sound while you fast-forward.
+DSP/Volume | menu | 0..100 [menu] | Loudness in percent.
+DSP/WASAPIDevice | menu || Which speakers or headphones WASAPI uses.
+DualShockUDPClient.Server/Enabled | ? || Reads pads that another program sends over the network.
+FreeLook.Camera1/ControlType | menu || How the free camera moves.
+FreeLook.General/BackgroundInput | menu || The free camera also moves when the window is not active.
+FreeLook.General/Enabled | menu || Lets you move the game's camera freely.
+Graphics.ColorCorrection/CorrectColorSpace | menu || Converts old TV colours to monitor colours.
+Graphics.ColorCorrection/CorrectGamma | menu || Converts old TV brightness curves to your monitor's.
+Graphics.ColorCorrection/GameColorSpace | ? || Which TV colour standard the game was made for.
+Graphics.ColorCorrection/GameGamma | menu | 2.2..2.8 [code] | Brightness curve the game was made for.
+Graphics.ColorCorrection/HDRPaperWhiteNits | menu | 80..500 [code] | How bright white is on an HDR screen.
+Graphics.ColorCorrection/SDRDisplayCustomGamma | ? | 2.2..2.4 [code] | Your monitor's brightness curve, if it is not sRGB.
+Graphics.ColorCorrection/SDRDisplayGammaSRGB | ? || Your monitor uses the normal sRGB curve.
+SYSCONF.BT/BAR | menu | 0..1 [code] | Sensor bar position: 0 = below the screen, 1 = above.
+SYSCONF.BT/MOT | menu || Rumble of the Wii Remote.
+SYSCONF.BT/SENS | menu | 1..5 [menu] | Sensitivity of the Wii Remote's pointer.
+SYSCONF.BT/SPKV | menu | 0..127 [menu] | Loudness of the Wii Remote's speaker.
+SYSCONF.IPL/AR | ? || Widescreen (16:9) in the Wii's settings.
+SYSCONF.IPL/E60 | ? || European games at 60 Hz, in the Wii's settings.
+SYSCONF.IPL/LNG | ? | 0..9 [?] | Wii language: 0 Japanese, 1 English, 2 German, 3 French, 4 Spanish, 5 Italian, 6 Dutch, 7 and 8 Chinese, 9 Korean.
+SYSCONF.IPL/PGS | ? || Progressive picture in the Wii's settings.
+SYSCONF.IPL/SADR | ? | 0..255 [?] | Country number in the Wii's settings.
+SYSCONF.IPL/SND | menu | 0..2 [?] | Wii sound: 0 = mono, 1 = stereo, 2 = surround.
+SYSCONF.IPL/SSV | menu || Dims the picture after five minutes without input.
+Video/PerfQueriesEnable | ? || Answers the game when it asks how many pixels were drawn. A few games need it; slower.
+Video_Enhancements/ArbitraryMipmapDetection | menu || Keeps special distance effects right at higher resolutions. Can blur by mistake.
+Video_Enhancements/ArbitraryMipmapDetectionThreshold | ? | 0..255 [?] | How easily ArbitraryMipmapDetection reacts.
+Video_Enhancements/DisableCopyFilter | menu || Removes the game's soft blur: sharper picture, no speed cost.
+Video_Enhancements/ForceTextureFiltering | menu || Forces sharp pixels (nearest) or smooth textures (linear).
+Video_Enhancements/ForceTrueColor | menu || Full 24-bit colour: less banding, no speed cost.
+Video_Enhancements/HDROutput | menu || HDR picture, if the screen can show it.
+Video_Enhancements/MaxAnisotropy | menu || Sharper floors and walls seen at an angle. Costs graphics power.
+Video_Enhancements/OutputResampling | menu || How the picture is scaled to the window.
+Video_Enhancements/PostProcessingShader | menu || Name of a picture effect. Empty = none.
+Video_Hacks/BBoxEnable | menu || Tells the game which screen area was drawn. Off is faster, but some games break.
+Video_Hacks/CapImmediateXFB | ? || Limits how often ImmediateXFBEnable may show a frame.
+Video_Hacks/DeferEFBCopies | menu || Groups picture copies to memory. Faster; rarely a wrong effect.
+Video_Hacks/DisableCopyToVRAM | menu || Sends every picture copy through main memory. Slow; for debugging.
+Video_Hacks/EarlyXFBOutput | ? || Shows the picture before the game officially asks: less delay.
+Video_Hacks/EFBAccessDeferInvalidation | menu || Refreshes the game's view of the picture less often. Faster; rarely wrong.
+Video_Hacks/EFBAccessEnable | menu || Lets the game read pixels from the picture. Off is faster but can break pointers and effects.
+Video_Hacks/EFBAccessTileSize | code | 0..1024 [?] | How big a piece of the picture is read at once when the game asks for a pixel.
+Video_Hacks/EFBEmulateFormatChanges | menu || Copies changes of the picture's colour format exactly. Off is faster.
+Video_Hacks/EFBScaledCopy | menu || Effects drawn to textures get the higher resolution too.
+Video_Hacks/EFBToTextureEnable | menu || Keeps picture copies on the graphics chip. Much faster; off only for games that read them.
+Video_Hacks/FastTextureSampling | menu || Uses the graphics chip's own texture reading. Off = exact but slower.
+Video_Hacks/ForceProgressive | ? || Shows full frames for games that draw half frames.
+Video_Hacks/ImmediateXFBEnable | menu || Shows each picture at once: less delay. Flickers in some games.
+Video_Hacks/MissingColorValue | code | 0..0xFFFFFFFF [code] | Colour used when a game forgets to give one.
+Video_Hacks/NoMipmapping | code || Ignores the smaller texture versions made for distance. For debugging.
+Video_Hacks/SkipDuplicateXFBs | menu || Does not show the same picture twice. Faster, less even.
+Video_Hacks/VertexRounding | menu || Rounds 2D positions to whole pixels. Fixes lines at higher resolutions.
+Video_Hacks/VISkip | menu || Skips frames when the PC is too slow, so the sound stays smooth.
+Video_Hacks/XFBToTextureEnable | menu || Keeps finished pictures on the graphics chip. Faster; a few games need it off.
+Video_Hardware/Adapter | ? | 0..15 [?] | Which graphics chip is used, if there is more than one.
+Video_Hardware/VSync | menu || Waits for the monitor, so the picture does not tear. Slower when the game is under full speed.
+Video_Settings/AspectRatio | menu || Picture shape: auto, 16:9, 4:3 or stretched.
+Video_Settings/BackendMultithreading | menu || Sends graphics work from a second thread. Helps with more than 2 cores.
+Video_Settings/BitrateKbps | ? | 0..1000000 [menu] | Quality of recorded video.
+Video_Settings/BorderlessFullscreen | menu || Fullscreen as a window without borders: quick switching, a little more delay.
+Video_Settings/CacheHiresTextures | menu || Loads custom textures into memory at the start. Needs a lot of memory.
+Video_Settings/CommandBufferExecuteInterval | code | 0..100000 [?] | After how many drawing steps the work is sent to the graphics chip. 0 = never early.
+Video_Settings/CPUCull | menu || The processor sorts out invisible shapes first. Helps weak graphics, costs processor time.
+Video_Settings/Crop | menu || Cuts the picture to exactly 4:3 or 16:9.
+Video_Settings/CropCustom | menu || Turns the CropCustom values on.
+Video_Settings/CropCustomBottom | menu | 0..528 [menu] | Pixels cut off at the bottom.
+Video_Settings/CropCustomLeft | menu | 0..640 [menu] | Pixels cut off at the left.
+Video_Settings/CropCustomRight | menu | 0..640 [menu] | Pixels cut off at the right.
+Video_Settings/CropCustomTop | menu | 0..528 [menu] | Pixels cut off at the top.
+Video_Settings/CustomAspectRatioHeight | ? | 1..10000 [menu] | Height part of your own picture shape.
+Video_Settings/CustomAspectRatioWidth | ? | 1..10000 [menu] | Width part of your own picture shape.
+Video_Settings/DisableFog | menu || Removes fog. Breaks games that rely on it.
+Video_Settings/DriverLibName | ? || Name of a special graphics driver. Android only.
+Video_Settings/EnableGPUTextureDecoding | menu || The graphics chip unpacks textures. Helps when the processor is the slow part.
+Video_Settings/EnableMods | menu || Loads graphics mods.
+Video_Settings/EnablePixelLighting | menu || Smoother light on 3D objects. Costs graphics power.
+Video_Settings/EnableValidationLayer | menu || Checks graphics calls for errors. For developers; slow.
+Video_Settings/FastDepthCalc | menu || Quick depth calculation. Off only for the few games that show wrong depth.
+Video_Settings/HiresTextures | menu || Loads custom textures from the Load folder.
+Video_Settings/InternalResolution | menu | 0..12 [code] | Picture size the game is drawn in: 1 = console size, 2 = 720p, 3 = 1080p, 0 = fits the window. The biggest cost for the graphics chip.
+Video_Settings/ManuallyUploadBuffers | ? || How data reaches the graphics chip on a Mac.
+Video_Settings/MaxInternalResolution | ? | 1..100 [?] | Highest InternalResolution the menu offers.
+Video_Settings/MovablePerformanceMetrics | ? || Lets you drag the speed display with the mouse.
+Video_Settings/MSAA | menu | 1,2,4,8 [?] | Smooths edges: 1 = off. Which levels work depends on the graphics chip. Costs graphics power.
+Video_Settings/MTLUsePresentDrawable | ? || How frames are shown on a Mac.
+Video_Settings/OverlayProjStats | menu || Shows camera numbers. For developers.
+Video_Settings/OverlayScissorStats | ? || Shows cropping numbers. For developers.
+Video_Settings/OverlayStats | menu || Shows drawing numbers. For developers.
+Video_Settings/PerfSampWindowMS | menu | 0..10000 [menu] | Over how many ms the speed display averages.
+Video_Settings/PNGCompressionLevel | menu | 0..9 [menu] | How strongly screenshots are packed. No effect on quality.
+Video_Settings/PreferGLES | ? || Uses the phone version of OpenGL.
+Video_Settings/PreferVSForLinePointExpansion | menu || Another way to draw points and lines. May be faster or slower.
+Video_Settings/SafeTextureCacheColorSamples | menu | 0..65536 [?] | How carefully changed textures are noticed. The menu offers 0 (safe, slow), 512 and 128 (fast); Dolphin's own game files also use 2048 to 4096.
+Video_Settings/SaveTextureCacheToState | menu || Stores effects in save states too, so they look right after loading.
+Video_Settings/ShaderCache | ? || Keeps shaders (small drawing programs) on disk, so they are built only once. Leave on.
+Video_Settings/ShaderCompilationMode | ? || What happens when a new effect needs a shader: pause shortly, or draw it in a slower general way. Ubershaders need a strong graphics chip.
+Video_Settings/ShaderCompilerThreads | code | -1..64 [?] | Processor threads that build shaders during play. -1 = automatic.
+Video_Settings/ShaderPrecompilerThreads | code | -1..64 [?] | Processor threads that build shaders before the start. -1 = automatic.
+Video_Settings/ShowFPS | menu || Shows frames per second.
+Video_Settings/ShowFTimes | menu || Shows the time between different frames.
+Video_Settings/ShowGraphs | menu || Shows a graph of frame times.
+Video_Settings/ShowInternalResolution | menu || Shows the size of the game's picture.
+Video_Settings/ShowNetPlayMessages | menu || Shows online chat.
+Video_Settings/ShowNetPlayPing | menu || Shows the online delay.
+Video_Settings/ShowSpeed | menu || Shows the speed in percent. 100% = as fast as the console.
+Video_Settings/ShowSpeedColors | menu || Colours the speed display.
+Video_Settings/ShowVPS | menu || Shows screen refreshes per second of the emulated console.
+Video_Settings/ShowVTimes | menu || Shows the time between those refreshes.
+Video_Settings/SSAA | menu || Smooths everything, not only edges. Very heavy. Needs MSAA above 1.
+Video_Settings/SuggestedAspectRatio | code || Picture shape a game file suggests while AspectRatio is on auto.
+Video_Settings/TexFmtOverlayCenter | ? || Puts the texture format text in the middle. For developers.
+Video_Settings/TexFmtOverlayEnable | menu || Writes each texture's format on it. For developers.
+Video_Settings/TexturePNGCompressionLevel | code | 0..9 [?] | How strongly dumped textures are packed.
+Video_Settings/UseLossless | menu || Records video without quality loss. Huge files.
+Video_Settings/VertexLoaderType | ? || How 3D data is read. For developers.
+Video_Settings/WaitForShadersBeforeStarting | menu || Builds all known shaders before the game starts: longer start, less stutter.
+Video_Settings/WidescreenHeuristicAspectRatioSlop | code | 0..1 [?] | How exactly the picture shape must match for auto widescreen detection.
+Video_Settings/WidescreenHeuristicStandardRatio | code | 0.1..10 [?] | Camera shape that counts as 4:3 in auto widescreen detection.
+Video_Settings/WidescreenHeuristicTransitionThreshold | code | 0..1000 [?] | How clear the case must be before auto widescreen detection switches.
+Video_Settings/WidescreenHeuristicWidescreenRatio | code | 0.1..10 [?] | Camera shape that counts as 16:9 in auto widescreen detection.
+Video_Settings/wideScreenHack | menu || Forces widescreen in 4:3 games. Things can be missing at the sides.
+Video_Settings/WireFrame | menu || Draws only the lines of 3D shapes.
+Video_Stereoscopy/StereoConvergence | menu | 0..10000 [?] | 3D: distance at which things seem to leave the screen. The menu stops at 1000; Dolphin's own game files go up to 5000.
+Video_Stereoscopy/StereoConvergencePercentage | code | 0..1000 [?] | 3D: multiplies StereoConvergence for one game. 100 = unchanged.
+Video_Stereoscopy/StereoDepth | menu | 0..100 [?] | 3D: strength of the depth.
+Video_Stereoscopy/StereoDepthPercentage | menu | 100..200 [menu] | 3D: multiplies StereoDepth for one game. 100 = unchanged.
+Video_Stereoscopy/StereoEFBMonoDepth | menu || 3D: one depth picture for both eyes. A few games need it.
+Video_Stereoscopy/StereoMode | menu || 3D picture on or off, and which kind. Very slow.
+Video_Stereoscopy/StereoPerEyeResolutionFull | menu || 3D: full resolution for each eye.
+Video_Stereoscopy/StereoSwapEyes | menu || 3D: swaps left and right.
+Wii/Language | menu | 0..9 [?] | Wii language: 0 Japanese, 1 English, 2 German, 3 French, 4 Spanish, 5 Italian, 6 Dutch, 7 and 8 Chinese, 9 Korean.
+Wii/Widescreen | menu || Wii set to 16:9 instead of 4:3.
+Wiimote.BalanceBoard/Source | ? || Is there a Balance Board: 0 = no, 1 = emulated, 2 = real.
+Wiimote.Wiimote?/Source | code || Is there a Wii Remote: 0 = no, 1 = emulated (your gamepad), 2 = real. Read only when the game starts.

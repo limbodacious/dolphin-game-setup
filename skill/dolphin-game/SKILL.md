@@ -1,18 +1,18 @@
 ---
 name: dolphin-game
-description: Set up one Dolphin (GameCube/Wii emulator) game: controller profile plus game settings file. Triggers /dolphin-game, "set up <game> in Dolphin", "controls for <game> on Dolphin". Writes a working game file and pad profile, checks them, lists cheats and patches without applying any.
+description: Set up one Dolphin (GameCube/Wii emulator) game: controller profile plus the best settings for this PC. Triggers /dolphin-game, "set up <game> in Dolphin", "controls for <game> on Dolphin". Writes a working game file and pad profile, checks them, lists cheats and patches without applying any.
 ---
 
 # Dolphin game setup
 
 **Repo (the one source for the script and the list):** the folder holding this skill's parent repo. Call it REPO.
-**Dolphin folder (DOL):** the portable Dolphin folder (`--dol`, env `DOLPHIN_DIR`, or a folder named `dolphin` next to REPO). Set your PC, pad and speed-versus-looks choice in `MY-DOLPHIN-SETTINGS.md`.
+**Dolphin folder (DOL):** the portable Dolphin folder (`--dol`, env `DOLPHIN_DIR`, or a folder named `dolphin` next to REPO). The PC is read by `specs.py`, the pads by `pads.py`; never assume either.
 Read `REPO\README.md` and `REPO\MY-DOLPHIN-SETTINGS.md` first (the user's global settings, so you only write what differs).
 
 ## Rules
 
 - Never edit `DOL\Sys` (shipped files). Ours go in `DOL\User\GameSettings` and `DOL\User\Config\Profiles\...`.
-- Work in REPO (`GameSettings\<ID>.ini`, `Profiles\Wiimote\<name>.ini`), then copy to DOL with `python -I REPO\scripts\dolphin_settings.py install` (it backs up what it replaces).
+- Work in REPO (`GameSettings\<ID>.ini`, `Layouts\<Wiimote|GCPad>\<name>.ini`), then copy to DOL with `python -I REPO\scripts\dolphin_settings.py install` (Dolphin closed; it backs up what it replaces). Never edit the profiles in DOL by hand: the next install replaces them.
 - Dolphin loads `S.ini`, `SOM.ini`, `SOME01.ini`, `SOME01r<rev>.ini`; later wins. Name our file with the full ID.
 - A right key in a wrong section does nothing and shows no error. Use `REPO\ALL-SETTINGS.ini` (every setting, section, default) to pick section and key. Never guess.
 - Dolphin deletes comments from a user game file when the GUI saves it, so notes go in `MY-DOLPHIN-SETTINGS.md`, not the game file.
@@ -24,20 +24,23 @@ Read `REPO\README.md` and `REPO\MY-DOLPHIN-SETTINGS.md` first (the user's global
 1. **ID.** Get the game ID from its Dolphin wiki page (`https://wiki.dolphin-emu.org/index.php?title=<game>`). Ask the region only if it is unclear. If a game file for the ID already exists in DOL or REPO, back it up first (copy to `REPO\GameSettings\old\`, git-ignored is fine).
 2. **Shipped file.** Read `DOL\Sys\GameSettings\<ID>.ini` (and the `S`/`SOM` prefix files if present). Keep its values.
 3. **Research.** Fetch one URL yourself first, then a web-fetch agent on the wiki page, plus one or two searches: controls, known problems, recommended settings. Cite what each setting came from. Say what you could not confirm.
-4. **Profile.** Write `REPO\Profiles\Wiimote\<name>.ini` (or `GCPad`). Start from `rhf-sideways.ini` for sideways Wiimote games (`Options/Sideways Wiimote = True` also rotates the D-pad). Pointer, shake and Nunchuk games each get a short mapping table in the reply: Wii action, pad button, why.
-5. **Game file.** `REPO\GameSettings\<ID>.ini` with `[Controls] WiimoteProfile1 = <name>` (file name without `.ini`) and only lines that differ from the user's global settings. Run `install`.
-6. **Check.** `python -I REPO\scripts\dolphin_settings.py check <ID>`. For a profile, write both `[Controls] XProfile1` and `[Wiimote.Controls]` (or `[GCPad.Controls]`) lines; check says ADD LINE if one is missing. Fix every ADD LINE, WRONG SECTION, UNKNOWN KEY, BAD VALUE and MISSING PROFILE. "overrides shipped" lines need a cited reason or must go.
-7. **Codes.** List cheats, AR codes, Gecko codes and patches: name, what it does, source, region and revision. Apply none.
-8. **Commit** (optional): in REPO, add the game file, profile and note changes.
+4. **Specs.** `python -I REPO\scripts\specs.py <ID>` reads CPU, graphics, memory and screen and prints the settings for this game with reasons. If it can't read a part, ask the user for it. Use its lines, plus what step 3 found with a source. Rhythm games also get `[DSP] Backend = WASAPI (Exclusive Mode)` (short sound delay).
+5. **Layout.** The default layout (remote pointed at the TV plus Nunchuk; GameCube pad) works in every game without a profile. Write `REPO\Layouts\Wiimote\<name>.ini` (or `GCPad`) only when the game needs another one, such as a sideways remote: start from `rhf-sideways.ini`; its D-pad is turned to match. Name buttons by position (`Button A` = bottom). Give pointer sticks `IR/Dead Zone = 25`.
+6. **Game file.** `REPO\GameSettings\<ID>.ini`: only lines that differ from the user's global settings. With an own layout, write `WiimoteProfile1` to `4 = <name>-p1` to `-p4` (GameCube: `PadProfile1` to `4`) under both `[Controls]` and `[Wiimote.Controls]` (GameCube: `[GCPad.Controls]`). Then run `install` and `python -I REPO\scripts\dolphin_settings.py check <ID>`; fix every problem it prints. "overrides shipped" lines need a cited reason or must go.
+7. **Test it yourself.** `python -I REPO\scripts\gametest.py <ID> --pads "1,2" --out <scratch folder> --steps "wait 35; tap 1 Button A + Button B; wait 10; shot"`. Look at the screenshots: does the game react to the buttons? Write the measured speed down. Under 95%: try the specs list one line at a time and keep a line only if it measures better. It uses copies, so saves stay untouched.
+8. **Codes.** List cheats, AR codes, Gecko codes and patches: name, what it does, source, region and revision. Apply none.
+9. **Commit** (optional): in REPO, add the game file, layout and note changes.
 
 ## Reply to the user
 
 - Buttons in plain words: "A on the pad = A on the Wiimote".
 - What changed (file names, one line each).
-- What is untested.
+- Measured speed, and what is untested.
 - One thing to test first, with the first scene to try.
 
 ## Other commands
 
-- `python -I REPO\scripts\dolphin_settings.py build` rebuilds `ALL-SETTINGS.ini` from Dolphin's source at tag 2609b. Run after a Dolphin update, with `--tag <new tag>`.
-- Dolphin update: ask first. Then rebuild the list and re-run `check` on every game file.
+- `python -I REPO\scripts\dolphin_settings.py build` rebuilds `ALL-SETTINGS.ini` from Dolphin's source at tag 2609b. Run after a Dolphin update, with `--tag <new tag>` (`check` warns when the version differs).
+- `python -I REPO\scripts\pads.py list` shows which pad is which player; `apply` after getting a new kind of pad.
+- `python REPO\tests\test_all.py` after any change to a script.
+- Dolphin update: ask first. Then rebuild the list, run `verify`, and re-run `check` on every game file.

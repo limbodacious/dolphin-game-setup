@@ -1,0 +1,149 @@
+"""Run: python tests/test_all.py   (needs the portable Dolphin folder next to the repo; starts nothing)"""
+import os, subprocess, sys, tempfile, unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
+import pads, profile_check, setting_info, specs
+
+X = ["XInput/%d/Gamepad" % i for i in range(4)]
+NAMES = list(pads.OFFICIAL.values()) + pads.LATE
+FOUR = "".join("WiimoteProfile%d = good\n" % i for i in range(1, 5))
+GOOD = "[Controls]\n%s[Wiimote.Controls]\n%s" % (FOUR, FOUR)
+PROFILE = "[Profile]\nDevice = XInput/0/Gamepad\nButtons/A = `Button A`\nSource = 1\n"
+
+
+def check(game, profile=PROFILE):
+    """Run the real command on a throwaway Dolphin folder. -> its output"""
+    with tempfile.TemporaryDirectory() as d:
+        for path, text in (("Sys/GameSettings/TES.ini", "[Core]\nCPUThread = False\n"), ("User/GameSettings/TEST01.ini", game),
+                           ("User/Config/Profiles/Wiimote/good.ini", profile)):
+            os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+            with open(os.path.join(d, path), "w") as f:
+                f.write(text)
+        r = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "dolphin_settings.py"), "--dol", d, "check", "TEST01"],
+                           capture_output=True, text=True)
+        assert not r.stderr, r.stderr
+        return r.stdout
+
+
+class Checker(unittest.TestCase):
+    def test_good_file_has_no_problems(self):
+        out = check(GOOD + "[Core]\nOverclock = 1.5\nCPUThread = true\n[Video_Hacks]\nMissingColorValue = 0xFF00FF00\n[Gecko]\n$x\n04000000 1\n")
+        self.assertIn("\n0 problem(s), 1 override(s)", out)
+
+    def test_every_planted_mistake_in_a_game_file(self):
+        for line, word in (
+                ("[Core]\nOverclockEnable = banana", "True or False"), ("[Core]\nCPUThread = yes", "True or False"),
+                ("[Core]\nCPUThread =", "True or False"), ("[Core]\nCPUThread = True # on", "True or False"),
+                ("[Core]\nOverclock = 900", "from 0.01 to 5"), ("[Core]\nOverclock = fast", "a number"),
+                ("[Video_Settings]\nInternalResolution = -7", "from 0 to 12"), ("[Video_Settings]\nInternalResolution = 1.5", "whole"),
+                ("[Video_Settings]\nMSAA = 3", "one of 1, 2, 4, 8"), ("[Video_Settings]\nMSAA = 0", "one of"),
+                ("[Video_Enhancements]\nMaxAnisotropy = 99", "one of"), ("[DSP]\nVolume = 5000", "from 0 to 100"),
+                ("[DSP]\nBackend = WASAPI", "one of"), ("[Core]\nCPUThread = True\n[Core]\nCPUThread = False", "DOUBLE LINE"),
+                ("[Core]\nMSAA = 1", "belongs under [Video_Settings]"), ("[Speedhacks]\nFoo = 1", "does not know this section"),
+                ("[Core]\nCpuTread = True", "UNKNOWN KEY"), ("[Core]\nCPUThread True", "BROKEN LINE"), ("[Core\nCPUThread = True", "BROKEN LINE"),
+                ("[Core]\nBBA_MAC = x", "MACHINE-ONLY")):
+            with self.subTest(line):
+                out = check(GOOD + line + "\n")
+                self.assertIn(word, out)
+                self.assertNotIn("\n0 problem(s)", out)
+
+    def test_profile_lines_of_a_game_file(self):
+        self.assertIn("MISSING PROFILE", check(GOOD.replace("good", "gone")))
+        self.assertIn("WiimoteProfile3", check(GOOD.replace("WiimoteProfile3 = good\n", "")))
+        self.assertIn("[Controls] WiimoteProfile1", check("[Wiimote.Controls]\n" + FOUR))
+        self.assertIn("[Wiimote.Controls] WiimoteProfile1", check("[Controls]\n" + FOUR))
+
+    def test_every_planted_mistake_in_a_profile(self):
+        for line, word in (
+                ("Buttonz/B = `Button B`", "no control group"), ("Buttons/Q = `Button B`", "no control"), ("Buttons/B = `Button Q`", "'Button Q'"),
+                ("Buttonz/B = `Button Q`", "'Button Q'"), ("Buttons/B = `Button B", "a ` is missing"), ("Buttons/B = (`Button B`", "brackets"),
+                ("Buttons/B = Button", "not a button name"), ("Buttons/B = foo(`Button B`)", "function 'foo'"),
+                ("Buttons/B = `SDL/0/Nope:Button B`", "no pad with that name"), ("Buttons/B = `Foo/0/Bar:Button B`", "device type"),
+                ("Extension = Nunchuck", "must be one of"), ("Source = 7", "must be 0"), ("Options/Sideways Wiimote = yes", "True or False"),
+                ("IR/Total Yaw = lots", "must be a number"), ("IR/Total Yaw = 900", "must be a number"), ("Tilt/Left/Range = x", "must be a number"),
+                ("Buttons/A = `Button X`", "there twice")):
+            with self.subTest(line):
+                self.assertIn(word, check(GOOD, PROFILE + line + "\n"))
+        for device in ("SDL/0/Nope", "XInput/7/Gamepad", "XInput/0/Nope", "Gamepad"):
+            with self.subTest(device):
+                self.assertIn("BAD PROFILE", check(GOOD, PROFILE.replace("XInput/0/Gamepad", device)))
+        self.assertIn("no Device line", check(GOOD, "[Profile]\nButtons/A = `Button A`\nSource = 1\n"))
+
+
+class Pads(unittest.TestCase):
+    def players(self, *args):
+        return [d[0] for d, on in pads.assign(*args) if on]
+
+    def test_who_gets_which_player(self):
+        pro, ps5, ps4 = "Nintendo Switch Pro Controller", "DualSense Wireless Controller", "PS4 Controller"
+        self.assertEqual(self.players([0, 1], []), X[:2])
+        self.assertEqual(self.players([0, 1, 2, 3], [ps5]), X)
+        self.assertEqual(self.players([], [ps5, ps5]), ["SDL/0/" + ps5, "SDL/1/" + ps5])
+        self.assertEqual(self.players([2], [pro, ps4]), [X[2], "SDL/0/" + pro, "SDL/0/" + ps4])
+        self.assertEqual(self.players([], [pads.JOYCONS[0]]), ["SDL/0/" + pads.JOYCONS[0]])
+
+    def test_an_empty_slot_waits_for_every_kind_of_pad(self):
+        free = [d for d, on in pads.assign([0], ["PS4 Controller"], ["Pad X"]) if not on]
+        self.assertEqual(len(free), 2)
+        self.assertEqual(free[0][0], X[1])
+        for name in ("SDL/1/PS4 Controller", "SDL/0/DualSense Wireless Controller", "SDL/0/Nintendo Switch Pro Controller", "SDL/0/Pad X"):
+            self.assertIn(name, free[0])
+
+    def test_no_pad_is_shared_by_two_players(self):
+        for slots, names in (([], []), ([0, 1], []), ([1], ["PS4 Controller"]), ([], ["PS4 Controller"] * 3), ([], [pads.JOYCONS[0]])):
+            devs = [x for d, _ in pads.assign(slots, names) for x in d]
+            self.assertEqual(len(devs), len(set(devs)), (slots, names))
+
+    def test_everything_written_passes_the_profile_check(self):
+        for slots, names in (([0, 1], []), ([], []), ([0], ["DualSense Wireless Controller"]), ([], ["Nintendo Switch Pro Controller", pads.JOYCONS[0]])):
+            for rel, sections in pads.build(pads.assign(slots, names)).items():
+                if rel == "Dolphin.ini":
+                    continue
+                for lines in sections.values():
+                    self.assertEqual(profile_check.check_profile(lines, "GCPad" if "GCPad" in rel else "Wiimote", NAMES), ([], 0), rel)
+
+    def test_merge_keeps_everything_else(self):
+        old = "[Core]\nSIDevice0 = 0\nOther = 5\n[General]\nA = b\n"
+        new = pads.merge(old, {"Core": [("SIDevice0", "6")]}, whole=False)
+        self.assertEqual(sorted(new.split("\n")), sorted("[Core]\nOther = 5\nSIDevice0 = 6\n[General]\nA = b\n".split("\n")))
+
+
+class Specs(unittest.TestCase):
+    def pc(self, cores, mhz, gpu, h):
+        return specs.rate({"cores": cores, "mhz": mhz, "gpus": [{"name": gpu, "w": 1, "h": h, "hz": 60}]})
+
+    def test_advice_depends_on_pc_and_game(self):
+        weak, strong = self.pc(2, 2000, "Intel(R) [removed]", 768), self.pc(8, 4000, "NVIDIA GeForce RTX 4070", 1440)
+        nothing = lambda s, k: None
+        got = lambda pc, shipped, base=nothing: {k: v for _, k, v, _ in specs.advice(pc, shipped, base)[0]}
+        self.assertEqual(got(weak, {}), {"CPUThread": "True", "WaitForShadersBeforeStarting": "True"})
+        self.assertEqual(got(strong, {})["InternalResolution"], "4")
+        self.assertNotIn("CPUThread", got(strong, {("core", "cputhread"): "False"}))
+        self.assertEqual(got(weak, {}, lambda s, k: "3" if k == "InternalResolution" else None)["InternalResolution"], "1")
+        slow = specs.advice(weak, {("video_hacks", "efbaccessenable"): "True"}, nothing)[2]
+        self.assertNotIn("EFBAccessEnable", str(slow))
+
+    def test_advice_only_uses_valid_values(self):
+        info = setting_info.load()
+        for pc in (self.pc(2, 2000, "Intel HD", 768), self.pc(8, 4000, "GeForce RTX", 2160), self.pc(4, 3000, "Iris Xe", 1080)):
+            for sec, key, val, _ in specs.advice(pc, {}, lambda s, k: "x")[0]:
+                row = setting_info.find(info, sec, key)
+                self.assertIsNotNone(row)
+                kind = "bool" if val in ("True", "False") else "int"
+                self.assertIsNone(setting_info.wrong_value(kind, val, row[2] if row else ""))
+
+    def test_worn_sticks(self):
+        """A stick that rests at 0.15 must not move the pointer, and a late pad's pointer stays hidden until used."""
+        for kind, keys in (("Wiimote", ("IR", "Nunchuk/Stick")), ("GCPad", ("Main Stick", "C-Stick"))):
+            lay = dict(pads.read_layout(os.path.join(pads.LAYOUTS, kind, "default.ini")))
+            for k in keys:
+                self.assertGreaterEqual(int(lay[k + "/Dead Zone"]), 15, k)
+        self.assertGreaterEqual(int(dict(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini")))["IR/Dead Zone"]), 25)
+        lay = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
+        self.assertIn("IR/Hide", dict(pads.expand(lay, "Wiimote", ["XInput/1/Gamepad"], False)))
+        self.assertNotIn("IR/Hide", dict(pads.expand(lay, "Wiimote", ["XInput/1/Gamepad"], True)))
+
+
+if __name__ == "__main__":
+    unittest.main()
