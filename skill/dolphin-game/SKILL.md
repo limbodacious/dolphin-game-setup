@@ -26,7 +26,7 @@ Read `REPO\README.md` and `REPO\MY-DOLPHIN-SETTINGS.md` first (the user's global
 3. **Research.** Fetch one URL yourself first, then a web-fetch agent on the wiki page, plus one or two searches: controls, known problems, recommended settings. Cite what each setting came from. Say what you could not confirm.
 4. **Profile.** Write `REPO\Profiles\Wiimote\<name>.ini` (or `GCPad`). Start from `rhf-sideways.ini` for sideways Wiimote games (`Options/Sideways Wiimote = True` also rotates the D-pad). Pointer, shake and Nunchuk games each get a short mapping table in the reply: Wii action, pad button, why.
 5. **Game file.** `REPO\GameSettings\<ID>.ini` with `[Controls] WiimoteProfile1 = <name>` (file name without `.ini`) and only lines that differ from the user's global settings. Run `install`.
-6. **Check.** `python -I REPO\scripts\dolphin_settings.py check <ID>`. Fix every WRONG SECTION, UNKNOWN KEY, BAD VALUE and MISSING PROFILE. "overrides shipped" lines need a cited reason or must go.
+6. **Check.** `python -I REPO\scripts\dolphin_settings.py check <ID>`. For a profile, write both `[Controls] XProfile1` and `[Wiimote.Controls]` (or `[GCPad.Controls]`) lines; check says ADD LINE if one is missing. Fix every ADD LINE, WRONG SECTION, UNKNOWN KEY, BAD VALUE and MISSING PROFILE. "overrides shipped" lines need a cited reason or must go.
 7. **Codes.** List cheats, AR codes, Gecko codes and patches: name, what it does, source, region and revision. Apply none.
 8. **Commit** (optional): in REPO, add the game file, profile and note changes.
 

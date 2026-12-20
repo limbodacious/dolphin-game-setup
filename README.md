@@ -6,7 +6,7 @@ Tools and notes for setting up games in Dolphin 2609b. Private repo. Dolphin its
 
 | Path | What it is |
 |---|---|
-| `scripts/dolphin_settings.py` | `build` (make `ALL-SETTINGS.ini` from Dolphin's source), `check <ID>` (find wrong sections, unknown keys, bad values, missing profiles), `install` (copy game files and profiles into DOL, backing up what it replaces) |
+| `scripts/dolphin_settings.py` | `build` (make `ALL-SETTINGS.ini` from Dolphin's source), `verify` (proves the list has no gaps: every setting in the source parsed, every default and option list resolved, every key in all 1,883 shipped game files recognised), `check <ID>` (find wrong sections, unknown keys, bad values, missing profiles), `install` (copy game files and profiles into DOL, backing up what it replaces) |
 | `ALL-SETTINGS.ini` | Every game-file setting, commented out, with default and how many shipped files use it |
 | `skill/dolphin-game/SKILL.md` | Claude Code skill: set up one game (copy it to `.claude/skills/dolphin-game/`) |
 | `GameSettings/`, `Profiles/` | Our game files and controller profiles. The repo is the source; `install` copies them to DOL |
