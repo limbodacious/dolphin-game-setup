@@ -353,9 +353,10 @@ def pointer_hide(src, rename, keyboard):
         "$stale = if($wake, 0, $stale | ($dpad & $visible))",
     ]
     # A stick can wake the initial hidden state, never an explicit hide.
-    # Wait for neutral after showing or resetting, even in absolute position mode.
+    # Wait for neutral after a reset, even in absolute position mode. A stick click does not wait: clicking
+    # while pushing the stick shows the pointer and moves it at once (it sits at the centre while the click is held).
     steps += [
-        "$blocked = ($down | $reset | $blocked) & ((%s) > 0.25)" % inputs(POINTER),
+        "$blocked = ($reset | $blocked) & ((%s) > 0.25)" % inputs(POINTER),
         "$locked = if($press, $visible, $locked)",
         "$visible = if($press, !$visible | $wake%s, $visible | ($moving & !$locked)%s)" %
         ((" | $wasmouse", " | $mouse") if keyboard else ("", "")),

@@ -344,7 +344,9 @@ class Specs(unittest.TestCase):
         self.assertEqual(p(1), (0, 0, 0))
         self.assertEqual(p(mouse=.02), (0, 0, 0))
         self.assertEqual(p(mouse=1), (0, 0, 0))
-        self.assertEqual(p(1, 1), (1, 0, 1))
+        self.assertEqual(p(1, 1), (1, 0, 0))  # click while pushing: shown and free to move at once
+        self.assertEqual(p(1), (1, 0, 0))
+        self.assertEqual(p(1, reset=1), (1, 0, 1))  # a reset still waits for the stick to come back
         self.assertEqual(p(1), (1, 0, 1))
         self.assertEqual(p(), (1, 0, 0))
         self.assertEqual(p(mouse=1), (1, 1, 0))
