@@ -29,7 +29,8 @@ PORTS = {"vpad": 26771, "ctl": 26772}
 
 
 def tool_header(dol, path):
-    r = subprocess.run([os.path.join(dol, "DolphinTool.exe"), "header", "-i", path], capture_output=True, text=True)
+    r = subprocess.run([os.path.join(dol, "DolphinTool.exe"), "header", "-i", path], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     return dict((x.strip() for x in l.split(":", 1)) for l in r.stdout.splitlines() if ":" in l)
 
 

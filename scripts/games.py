@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """games.py - reads the per-game add-on folders in games/. Standard library only.
 
-One folder per game, named <game ID>-<any-name>. Folders starting with "_" (the template) are skipped.
+One folder per game, named <game-name>-<game ID>, e.g. super-mario-galaxy-RMGE01 (sorts by name; the ID is always last). Folders starting with "_" (the template) are skipped.
 
   README.md       What the add-on changes, for people. Starts with a header block that the installer reads:
                     ---
@@ -43,8 +43,8 @@ def problems(folder):
     gid = h.get("id", "")
     if gid and not re.fullmatch(r"[A-Z0-9]{3,6}", gid):
         out.append("id '%s' is not a game ID (3 to 6 capital letters and digits, e.g. SOME01)" % gid)
-    if gid and not os.path.basename(folder).startswith(gid + "-"):
-        out.append("folder name should start with '%s-'" % gid)
+    if gid and not os.path.basename(folder).endswith("-" + gid):
+        out.append("folder name should end with '-%s' (game name first, ID last)" % gid)
     if h.get("console") and h["console"].lower() not in KIND:
         out.append("console '%s' should be Wii or GameCube" % h["console"])
     ini = os.path.join(folder, "settings.ini")
@@ -54,8 +54,13 @@ def problems(folder):
                 out.append("settings.ini has a [Controls] section: remove it, the installer writes those lines")
     known = {"README.md", "settings.ini", "controller.ini", "keyboard.ini"}
     out += ["unknown file %s (expected only %s)" % (f, ", ".join(sorted(known)))
-            for f in sorted(os.listdir(folder)) if f not in known]
+            for f in sorted(os.listdir(folder)) if f not in known and not junk(f)]
     return out
+
+
+def junk(name):
+    """Files Windows or a Mac add by themselves (thumbnails, folder settings)."""
+    return name.startswith(".") or name.lower() in ("thumbs.db", "desktop.ini")
 
 
 def load(root=GAMES):
@@ -82,7 +87,7 @@ def load(root=GAMES):
 
 def game_ini(game):
     """Text of User/GameSettings/<id>.ini: the add-on's settings plus the lines that load its buttons for players 1-4."""
-    text = "# Written by dolphin-game-setup from games/%s. Edit it there, then run Install.bat again.\n" \
+    text = "# Written by dolphin-plug-and-play from games/%s. Edit it there, then run Install.bat again.\n" \
            % os.path.basename(game["folder"])
     if game["profile"]:
         key = "WiimoteProfile%d" if game["kind"] == "Wiimote" else "PadProfile%d"

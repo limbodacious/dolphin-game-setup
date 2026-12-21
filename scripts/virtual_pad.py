@@ -17,18 +17,19 @@ STICKS = {"Left X": 0, "Left Y": 1, "Right X": 2, "Right Y": 3}
 
 
 class VirtualPads:
-    def __init__(self, port=PORT):
-        self.lock, self.state, self.counter = threading.Lock(), {}, 0
+    def __init__(self, port=PORT, every=0.004):
+        """every: seconds between state packets (pads.py's player signals change rarely and use 0.05)."""
+        self.lock, self.state, self.counter, self.every, self.changed = threading.Lock(), {}, 0, every, False
         self.clients, self.running = {}, True  # address -> (last request time, pad number or None for all)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", port))
-        self.sock.settimeout(0.004)
+        self.sock.settimeout(min(every, 0.01))  # how often a changed level can go out
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
     def plug(self, i):
         with self.lock:
-            self.state[i] = {"down": set(), "stick": [128] * 4, "motion": [0, -1, 0, 0, 0, 0]}
+            self.state[i] = {"down": set(), "stick": [128] * 4, "motion": [0, -1, 0, 0, 0, 0], "level": {}}
 
     def unplug(self, i):
         with self.lock:
@@ -49,6 +50,15 @@ class VirtualPads:
         self.press(i, *names)
         time.sleep(hold)
         self.release(i, *names)
+
+    def level(self, i, name, value):
+        """Hold an analog button part-way: value 0..255 (Dolphin reads value / 255)."""
+        if name not in ANALOG:
+            raise ValueError("unknown analog button " + name)
+        with self.lock:
+            if self.state[i]["level"].get(name) != value:
+                self.state[i]["level"][name] = value
+                self.changed = True
 
     def stick(self, i, name, value):
         """value -1..1; name "Left X", "Left Y", "Right X" or "Right Y" (up and right are positive)."""
@@ -97,20 +107,21 @@ class VirtualPads:
                         with self.lock:
                             on = i in self.state
                         self._send(addr, kind, self._port(i, on) + b"\0")
-            if time.monotonic() < next_send:
+            if time.monotonic() < next_send and not self.changed:
                 continue
-            next_send = time.monotonic() + 0.004
+            next_send = time.monotonic() + self.every
             with self.lock:
-                pads = [(i, set(s["down"]), list(s["stick"]), list(s["motion"])) for i, s in self.state.items()]
+                self.changed = False
+                pads = [(i, set(s["down"]), list(s["stick"]), list(s["motion"]), dict(s["level"])) for i, s in self.state.items()]
             for addr, (seen, only) in list(self.clients.items()):
                 if time.monotonic() - seen > 5:
                     del self.clients[addr]
                     continue
-                for i, down, stick, motion in pads:
+                for i, down, stick, motion, level in pads:
                     if only is not None and only != i:
                         continue
                     self.counter += 1
-                    analog = bytes(255 if n in down else 0 for n in ANALOG)
+                    analog = bytes(255 if n in down else level.get(n, 0) for n in ANALOG)
                     bits = sum(b for n, b in BITS.items() if n in down)
                     body = (self._port(i, True) + b"\1" + struct.pack("<I", self.counter)
                             + bytes([bits, 0, int("PS" in down), 0]) + bytes(stick) + analog

@@ -1,5 +1,5 @@
 """Run: python tests/test_all.py   (needs the portable Dolphin folder next to the repo; starts nothing)"""
-import os, re, subprocess, sys, tempfile, unittest
+import os, re, shutil, subprocess, sys, tempfile, unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
@@ -24,6 +24,7 @@ def check(game, profile=PROFILE):
             f.write(text)
     r = subprocess.run([sys.executable, "-B", os.path.join(REPO, "scripts", "dolphin_settings.py"), "--dol", d, "check", "TEST01"],
                        capture_output=True, text=True)
+    shutil.rmtree(d, ignore_errors=True)
     assert not r.stderr, r.stderr
     return r.stdout
 
@@ -111,11 +112,84 @@ class Pads(unittest.TestCase):
                 for lines in sections.values():
                     self.assertEqual(profile_check.check_profile(lines, "GCPad" if "GCPad" in rel else "Wiimote", NAMES), ([], 0), rel)
 
+    def test_live_files_pass_the_profile_check(self):
+        names = pads.universe({"name:Pad X": "Pad X"})
+        for players, seen in (([[0, 1], []], ()), ([[], []], ("Nintendo Switch Pro Controller",))):
+            for rel, sections in pads.build(pads.gate(pads.assign(*players), names, seen)).items():
+                if rel == "Dolphin.ini":
+                    continue
+                for lines in sections.values():
+                    self.assertEqual(profile_check.check_profile(lines, "GCPad" if "GCPad" in rel else "Wiimote", NAMES + ["Pad X"]), ([], 0), rel)
+
+    def test_every_controller_has_its_own_number(self):
+        names = pads.universe({"name:Pad X": "Pad X"})
+        devs = ["XInput/%d/Gamepad" % i for i in range(4)] + ["SDL/%d/%s" % (j, n) for n in names for j in range(4)]
+        codes = [pads.code(d, names) for d in devs]
+        self.assertEqual(len(set(codes)), len(codes))
+        self.assertLessEqual(max(codes) * pads.STEP, 255)  # fits in one analog button
+        for d, c in zip(devs, codes, strict=True):
+            self.assertEqual(pads.group(c, names)[0], d)
+        self.assertFalse(pads.code("SDL/0/Never Seen", names))
+
+    def test_controllers_that_connect_while_dolphin_runs(self):
+        names, pro = pads.universe({}), "Nintendo Switch Pro Controller"
+        t = pads.Players([0, 0, 0, 0], names, {}, 0)
+        # Dolphin lists what is already there at the start; players are given after the wait, in the order listed
+        t.feed(["N[CI]: Added device: XInput/0/Gamepad", "N[CI]: Added device: SDL/0/" + pro,
+                "N[CI]: Added device: SDL/0/Xbox 360 Controller", "N[CI]: Added device: DInput/0/Keyboard Mouse"], 1)
+        self.assertEqual(t.codes, [0, 0, 0, 0])
+        t.feed([], pads.GRACE + 1)
+        self.assertEqual([pads.group(c, names)[0] for c in t.codes[:2]], ["XInput/0/Gamepad", "SDL/0/" + pro])
+        self.assertEqual(t.codes[2:], [0, 0])
+        # gone and back quickly (Dolphin re-lists controllers): same player; gone for good: player is free
+        t.feed(["Removed device: SDL/0/" + pro], 10)
+        t.feed(["Added device: SDL/0/" + pro], 10.5)
+        t.feed(["Removed device: XInput/0/Gamepad"], 11)
+        t.feed([], 11 + pads.LEAVE + 0.1)
+        self.assertEqual(t.codes[0], 0)
+        self.assertEqual(pads.group(t.codes[1], names)[0], "SDL/0/" + pro)
+        # two different kinds join mid-game: lowest free players, in the order they connected
+        t.feed(["Added device: SDL/0/PS4 Controller", "Added device: XInput/1/Gamepad"], 20)
+        self.assertEqual([pads.group(c, names)[0] for c in t.codes[:3]], ["SDL/0/PS4 Controller", "SDL/0/" + pro, "XInput/1/Gamepad"])
+        # a kind never seen is remembered for next time
+        t.feed(["Added device: SDL/0/Mystery Pad"], 21)
+        self.assertEqual(t.new_kinds, ["Mystery Pad"])
+        self.assertIn("Mystery Pad", pads.universe(t.learned))
+
+    def test_live_setup_keeps_other_dsu_servers(self):
+        with tempfile.TemporaryDirectory() as user:
+            os.makedirs(os.path.join(user, "Config"))
+            with open(os.path.join(user, "Config", "DSUClient.ini"), "w") as f:
+                f.write("[Server]\nEnabled = False\nEntries = phone:192.168.1.5:26760;\n")
+            pads.live_setup(user)
+            pads.live_setup(user)
+            with open(os.path.join(user, "Config", "DSUClient.ini")) as f:
+                text = f.read()
+            self.assertIn("Enabled = True", text)
+            self.assertEqual(text.count("players:127.0.0.1:%d;" % pads.SIGNAL_PORT), 1)
+            self.assertIn("phone:192.168.1.5:26760;", text)
+            with open(os.path.join(user, "Config", "Logger.ini")) as f:
+                self.assertIn("CI = True", f.read())
+
     def test_merge_keeps_everything_else(self):
         old = "[Core]\nSIDevice0 = 0\nOther = 5\n[General]\nA = b\n"
         new = pads.merge(old, {"Core": [("SIDevice0", "6")]}, whole=False)
         self.assertEqual(sorted(new.split("\n")), sorted("[Core]\nOther = 5\nSIDevice0 = 6\n[General]\nA = b\n".split("\n")))
 
+
+    def test_play_starts_dolphin_even_if_controller_setup_fails(self):
+        from unittest import mock
+        d = tempfile.mkdtemp(dir=os.path.join(REPO, ".cache"))
+        started = []
+        def broken(*a, **k):
+            raise RuntimeError("no controllers readable")
+        with mock.patch.object(pads, "dol_dir", return_value=d), mock.patch.object(pads, "running", return_value=False), \
+                mock.patch.object(pads, "apply", broken), mock.patch.object(pads, "single_run", return_value=True), \
+                mock.patch.object(pads.subprocess, "Popen", lambda cmd, **k: started.append(cmd)), \
+                mock.patch.object(sys, "argv", ["pads.py", "play", "game.iso"]), mock.patch("traceback.print_exc"):
+            pads.run()
+        shutil.rmtree(d, ignore_errors=True)
+        self.assertEqual(started, [[os.path.join(d, "Dolphin.exe"), "-e", "game.iso"]])
 
 class Specs(unittest.TestCase):
     def pc(self, cores, mhz, gpu, h):
@@ -268,6 +342,9 @@ class Specs(unittest.TestCase):
         self.assertEqual(p(1), (1, 0, 1))
         self.assertEqual(p(), (1, 0, 0))
         self.assertEqual(p(mouse=1), (1, 1, 0))
+        # mouse mode: a stick click shows the pointer for the controller (the mouse may have parked it off the picture)
+        self.assertEqual(p(click=1, button=1), (1, 0, 0))
+        self.assertEqual(p(button=1), (1, 0, 0))  # a held mouse button doesn't take over again
         self.assertEqual(p(click=1, button=1), (0, 0, 0))
         self.assertEqual(p(button=1), (0, 0, 0))
         self.assertEqual(p(click=1), (1, 0, 0))
@@ -276,9 +353,19 @@ class Specs(unittest.TestCase):
         self.assertEqual(second(), (1, 0, 0))
         self.assertEqual(p(click=1), (0, 0, 0))
         self.assertEqual(p(button=1), (1, 1, 0))
+        self.assertEqual(p(click=1), (1, 0, 0))  # mouse mode: first click shows it for the controller
+        self.assertEqual(p(click=1), (1, 0, 0))  # still held: no new click
+        self.assertEqual(p(), (1, 0, 0))
         self.assertEqual(p(click=1), (0, 0, 0))
         self.assertEqual(p(), (0, 0, 0))
         self.assertEqual(p(click=1), (1, 0, 0))
+        # the bug from 2026-12-21: mouse moved at game start, then one stick click must show the pointer
+        p = remote(0)
+        self.assertEqual(p(mouse=1), (1, 1, 0))
+        self.assertEqual(p(), (1, 1, 0))
+        self.assertEqual(p(click=1), (1, 0, 0))
+        self.assertEqual(p(), (1, 0, 0))
+        self.assertEqual(p(click=1), (0, 0, 0))
 
     def test_nintendo_pad_buttons_follow_labels(self):
         sw, xb = "SDL/0/Nintendo Switch Pro Controller", "XInput/0/Gamepad"
@@ -295,6 +382,33 @@ class Specs(unittest.TestCase):
         gc = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "GCPad", "default.ini")), "GCPad", [sw], [True]))
         self.assertEqual(gc["Buttons/A"], "`%s:Button B`" % sw)
         self.assertEqual(gc["Buttons/X"], "`%s:Button Y`" % sw)
+
+    def test_switch_style_pad_on_a_cable_follows_labels_once_told(self):
+        xb = "XInput/0/Gamepad"
+        layout = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
+        try:
+            pads.XINPUT_NINTENDO = True
+            lines = dict(pads.expand(layout, "Wiimote", [xb], [True]))
+            self.assertIn("`%s:Button B`" % xb, lines["Buttons/A"])
+            self.assertNotIn("`%s:Button B`" % xb, lines["Buttons/B"])
+            self.assertIn("`%s:Trigger R`" % xb, lines["Buttons/B"])
+            self.assertIn("Nintendo letters", pads.friendly(xb))
+        finally:
+            pads.XINPUT_NINTENDO = False
+        self.assertIn("`%s:Button A`" % xb, dict(pads.expand(layout, "Wiimote", [xb], [True]))["Buttons/A"])
+
+    def test_players_in_the_order_pads_connected(self):
+        pro = "Nintendo Switch Pro Controller"
+        players = pads.assign([0], [pro, pro])
+        saved = dict(pads.ARRIVALS)
+        try:
+            pads.ARRIVALS.update(xinput=[30], ids={"057e:2009": [20, 10]})
+            got = [p[0][0] for p in pads.in_connect_order(players, ["057e:2009"] * 2) if p[1]]
+            self.assertEqual(got, ["SDL/0/" + pro, "SDL/1/" + pro, "XInput/0/Gamepad"])
+            pads.ARRIVALS.update(xinput=[0], ids={})  # a time missing: usual order
+            self.assertEqual(pads.in_connect_order(players, ["057e:2009"] * 2), players)
+        finally:
+            pads.ARRIVALS.update(saved)
 
     def test_gyro_only_for_pads_that_have_one(self):
         lay = pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini"))
@@ -338,6 +452,33 @@ class Addons(unittest.TestCase):
                 self.assertIn(part, text)
             with self.assertRaises(SystemExit):
                 games.load(root)
+
+    def test_folder_is_name_first_id_last(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("TEST01-some-game", "some-game-TEST01"):
+                d = os.path.join(root, name)
+                os.makedirs(d)
+                with open(os.path.join(d, "README.md"), "w") as f:
+                    f.write("---\nid: TEST01\nname: Some Game\nconsole: Wii\n---\n")
+            self.assertIn("end with '-TEST01'", " ".join(games.problems(os.path.join(root, "TEST01-some-game"))))
+            self.assertEqual(games.problems(os.path.join(root, "some-game-TEST01")), [])
+
+    def test_shipped_folders_sort_by_game_name(self):
+        names = [n for n in sorted(os.listdir(games.GAMES)) if os.path.isdir(os.path.join(games.GAMES, n)) and n[0] != "_"]
+        self.assertTrue(names)
+        for n in names:
+            self.assertRegex(n, r"^[a-z0-9]+(-[a-z0-9]+)*-[A-Z0-9]{3,6}$")
+        self.assertIn("super-mario-galaxy-RMGE01", names)
+
+    def test_system_junk_files_are_ignored(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = os.path.join(root, "some-game-TEST01")
+            os.makedirs(d)
+            with open(os.path.join(d, "README.md"), "w") as f:
+                f.write("---\nid: TEST01\nname: Some Game\nconsole: Wii\n---\n")
+            for junk in ("Thumbs.db", "desktop.ini", ".DS_Store"):
+                open(os.path.join(d, junk), "w").close()
+            self.assertEqual(games.problems(d), [])
 
 
 if __name__ == "__main__":

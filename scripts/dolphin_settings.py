@@ -632,7 +632,7 @@ def cmd_install(args):
             f.write(text)
     if args.games:
         add_game_folder(dol, args.games)
-    pads.apply(dol, args.pointer)  # the game files name profiles that only exist after this
+    pads.apply(dol, args.pointer, ask=sys.stdin is not None and sys.stdin.isatty())  # the game files name profiles that only exist after this
     print("Game add-ons: %s" % (", ".join(g["name"] for g in addons) or "none"))
 
 
