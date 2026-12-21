@@ -1,6 +1,8 @@
 # Dolphin game setup
 
-Makes Wii and GameCube games in the Dolphin emulator play with any gamepad, or with keyboard and mouse, with no button setup. Up to four pads; plug one in at any time, even mid-game. Windows only.
+Play Wii and GameCube games on Windows with up to four gamepads. Player one can also use the keyboard and mouse, even with a pad connected.
+
+**New Wii controls** &mdash; Click the right stick to hide or show your pointer. Press **R** to recenter it. In Super Mario Galaxy, press **X** or **Y** to spin. [Try the controls without installing](#try-the-controls-without-installing).
 
 ## Set it up (once)
 
@@ -35,17 +37,37 @@ Every Wii game uses these unless it says otherwise below.
 
 GameCube games on the keyboard: WASD = stick, arrow keys = C-stick, J = A, K = B, U = X, I = Y, Space = Z, Enter = Start, Q = L, E = R.
 
-**The pointer**
+### Wii pointer controls
 
-- Move the right stick to show the pointer. Push a little to aim slowly, push farther to move faster and let go to stop where you are. Each player has their own pointer.
-- Click the right stick to hide it. Moving the stick or tilting the pad keeps it hidden. Click again to show it in the middle. Let the stick return to neutral before aiming again.
-- A motion pad can fine-tune your aim by tilting. Moving the stick resets the tilt offset.
-- Player one can move the mouse or click to aim. After deliberately hiding the pointer, click to use the mouse again. A mouse click also presses Wii A or B.
-- Prefer the old stick mapping? Use `python scripts/dolphin_settings.py install --pointer position` with Dolphin closed. In this mode releasing the stick returns it to center. The click toggle works in both modes. A normal install restores travel mode.
+Each player starts with a hidden pointer. Move the right stick deliberately to bring it up. On a motion controller, tilt to fine-tune your aim.
 
-**Try Galaxy or Rhythm Heaven without installing**
+| What you want | What to do |
+|---|---|
+| Hide the pointer | Click the right stick once. Stick movement and tilt leave it hidden. |
+| Show it again | Click the right stick again. The pointer starts in the middle. Release the stick before aiming. |
+| Correct drift | Press the right shoulder button (R). This centers the pointer and resets the tilt offset without changing visibility. |
+| Switch to the mouse | Move the mouse or click. After deliberately hiding the pointer, click to resume mouse control. A click also presses Wii A or B. |
+| Switch back to the pad | Move the right stick or press R. |
 
-Close Dolphin and run `Test-Galaxy.bat` or `Test-Rhythm-Heaven.bat`. Press Enter for travel or P then Enter for position. This uses the US game from Dolphin's configured folders. It starts a fresh user folder under `.cache/runs` every time. If an extracted test save is available under `.cache/galaxy-import` or `.cache/rhythm-import` respectively, it starts from a copy. Otherwise it starts empty. Test progress stays in that run's folder. Your usual saves and profiles stay separate.
+### Try the controls without installing
+
+With Dolphin closed, double-click a launcher. It looks for the US game in the game folders already configured in Dolphin.
+
+| Launcher | What to try first | Optional test save folder |
+|---|---|---|
+| [Test-Galaxy.bat](Test-Galaxy.bat) | Press A and B together at the title screen. Aim at a file, let go, then press R. | `.cache/galaxy-import` |
+| [Test-Rhythm-Heaven.bat](Test-Rhythm-Heaven.bat) | Press A and B together or use J and K. Try hiding and showing the pointer at level select. | `.cache/rhythm-import` |
+
+Both launchers offer the same choice.
+
+| Mode | Launcher input | Right stick behavior |
+|---|---|---|
+| Travel (default) | Enter | Push farther to move faster. Release to stop at the current spot. |
+| Position | P then Enter | Stick position determines where you aim. Release to return to center. |
+
+Each launch creates a separate folder under `.cache/runs`. If the optional folder contains an extracted test save, the launcher copies it into the new run. Otherwise the game starts with an empty save. Progress stays in that run. Your regular Dolphin profiles and saves stay separate.
+
+To install position mode, close Dolphin and run `python scripts/dolphin_settings.py install --pointer position`. Running `Install.bat` restores travel mode.
 
 ## If something is wrong
 
@@ -55,7 +77,7 @@ Close Dolphin and run `Test-Galaxy.bat` or `Test-Rhythm-Heaven.bat`. Press Enter
 - **"Python is not installed":** do step 1, then double-click `Install.bat` again.
 - **The wrong player moves after you unplug a pad:** restart the game.
 - **A Wii game finds no remote:** in Dolphin, Controllers > "Emulate the Wii's Bluetooth adapter", and Wii Remote 1 = Emulated Wii Remote.
-- **Undo everything:** copy the files from `dolphin\User\Backup-dolphin-game-setup` back, or delete `dolphin\User\Config` for Dolphin's own defaults.
+- **Undo everything:** copy the files from `dolphin\User\Backup-dolphin-game-setup` back, after backing up your current configuration.
 
 ## Games with their own setup
 
@@ -64,7 +86,9 @@ Close Dolphin and run `Test-Galaxy.bat` or `Test-Rhythm-Heaven.bat`. Press Enter
 
 Every other game uses the controls above and Dolphin's own settings.
 
-## Optional: let an AI assistant set up a new game
+## Optional game setup skill
+
+The [dolphin-game skill](skill/dolphin-game/SKILL.md) checks later ports, remasters and collections for modern controller layouts. It compares those controls with the original game and your existing bindings, flags conflicts and identifies features that need changes to the game itself.
 
 If you use Claude Code: copy `skill/dolphin-game/` into `.claude/skills/` in your user folder and write this folder's path where the skill says REPO. Then "set up <game> in Dolphin" finds the best settings for that game on your PC and test-plays it. Replace `MY-DOLPHIN-SETTINGS.md` with your own global settings first; it describes another PC.
 
@@ -82,13 +106,13 @@ Other games already work with the default buttons. For the best speed on your PC
 | `scripts/dolphin_settings.py` | `build` makes `ALL-SETTINGS.ini` from Dolphin's source. `verify` proves the list has no gaps (every setting, default, option, description and range, and every key in all 1,883 shipped game files). `check <ID>` finds mistakes in a game file and its controller profiles. `install` copies game files and controller layouts into DOL and backs up what it replaces |
 | `scripts/specs.py` | Reads CPU, graphics, memory and screen. `specs.py <ID>` prints the best settings for that game on this PC, with a reason for each |
 | `scripts/pads.py` | Gives every connected pad a player slot. `list` shows who gets what, `apply` writes it, `play` writes it and starts Dolphin |
-| `scripts/gametest.py` | Plays a game by itself with pretend pads in a fresh retained folder; reports speed and takes screenshots |
+| `scripts/gametest.py` | Runs isolated tests with virtual pads, screenshots and speed measurements. The two launchers use `--real` for manual play. |
 | `scripts/setting_info.txt` | Plain-words description and range of every setting, each marked: from Dolphin's menu, from its source, or unverified |
 | `scripts/profile_check.py`, `setting_info.py`, `virtual_pad.py` | Helpers for the scripts above |
 | `tests/test_all.py` | Planted mistakes the checker must catch, pad assignment, advice. Run after every change |
 | `ALL-SETTINGS.ini` | Every game-file setting, commented out, with default, description, allowed values and how many shipped files use it |
 | `GameSettings/` | Our game files. The repo is the source; `install` copies them |
-| `Layouts/Keyboard/` | Keys for player 1 when no pad is plugged in; same names as the layouts (`Wiimote.ini` is the default, `<layout name>.ini` is for one game) |
+| `Layouts/Keyboard/` | Player one keyboard and mouse bindings, available with or without a pad. Files use the same names as the layouts (`Wiimote.ini` is the default, `<layout name>.ini` is for one game) |
 | `Layouts/Wiimote/`, `Layouts/GCPad/` | Button layouts by position on the pad. `default.ini` is for every game without its own; `<name>.ini` becomes the profiles `<name>-p1` to `<name>-p4` |
 | `SCREENSHOTS.md` | The screenshots from setup day, written out |
 | `MY-DOLPHIN-SETTINGS.md` | My global settings from the screenshots, and the speed list |
@@ -120,7 +144,7 @@ Dolphin 2609b, the GameCube and Wii emulator, installed 2026-12-20 from the offi
 - **Side effect:** a game sees four players connected even when fewer are playing. Dolphin announces that on screen ("Wii Remote N connected", then the game disconnects the ones it does not use). Dolphin can only hide all on-screen messages, not these alone, so `pads.py apply` turns them all off (`[Interface] OnScreenDisplayMessages = False`).
 - **Pointer movement** uses Dolphin's relative input at 100% of its usual speed. The stick retains a 25% dead zone. The mouse uses absolute coordinates. Dolphin switches modes through IR/Relative Input Hold. See [Cursor.cpp](https://github.com/dolphin-emu/dolphin/blob/2609b/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp).
 - **Keyboard and mouse** work alongside player one's pad. See Layouts/Keyboard for each game's bindings.
-- **Pointer range:** `IR/Total Yaw = 19.3`, `IR/Total Pitch = 19.4` instead of Dolphin's 25 and 20. Measured 2026-12-20 in Rhythm Heaven's HOME menu: with 25/20 the pointer went 1.30x too far sideways, so the mouse at the window edge put it off the screen; now the stick at 33/50/67% lands within 2 px of where it should.
+- **Pointer range:** `IR/Total Yaw = 19.3`, `IR/Total Pitch = 19.4` instead of Dolphin's 25 and 20. Measured 2026-12-20 in Rhythm Heaven's HOME menu: with 25/20 the pointer went 1.30x too far sideways, so the mouse at the window edge put it off the screen; in position mode the stick at 33/50/67% lands within 2 px of where it should.
 - **Worn sticks:** the layouts ignore small stick movement (`Dead Zone`). Without it, a stick resting at 0.15 pushed the pointer off the screen.
 - A pad unplugged mid-game can make Dolphin renumber Xbox-type pads. If the wrong player moves, restart the game.
 
@@ -156,7 +180,20 @@ Upright, not sideways: the game's own title screen shows the remote held upright
 
 ### Super Mario Galaxy (USA, RMGE01)
 
-Default Wii layout. Dual core on: file select went from about 50% to 55-80% speed, the title screen runs at 86-95%. Not full speed on an [removed].
+[RMGE01.ini](GameSettings/RMGE01.ini) loads `galaxy-p1` through `galaxy-p4` from the [Galaxy layout](Layouts/Wiimote/galaxy.ini). The Wii Remote and Nunchuk stay connected. Dual core remains enabled.
+
+| Pro Controller | Wii input | In Galaxy |
+|---|---|---|
+| A | Wii A | Jump, swim or select |
+| B or ZR | Wii B | Shoot Star Bits or go back in menus |
+| X or Y | Simulated remote shake | Spin once unlocked. Either button works on its own. |
+| ZL | Nunchuk Z | Crouch or ground pound |
+| L | Nunchuk C | Reset camera |
+| D-pad | Wii D-pad | Change camera view where the game allows it |
+| Right stick and tilt | Wii pointer | Aim and collect Star Bits |
+| R | Pointer and gyro reset | Recenter aim |
+
+Wii 1 and 2 remain available on the keyboard. In other Wii games, X and Y keep their usual bindings. Hold R and click the left stick to shake the remote.
 
 ### Settings for one game
 
