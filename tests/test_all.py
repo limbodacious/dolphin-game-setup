@@ -1,5 +1,5 @@
 """Run: python tests/test_all.py   (needs the portable Dolphin folder next to the repo; starts nothing)"""
-import os, subprocess, sys, tempfile, unittest
+import os, re, subprocess, sys, tempfile, unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
@@ -14,19 +14,27 @@ PROFILE = "[Profile]\nDevice = XInput/0/Gamepad\nButtons/A = `Button A`\nSource 
 
 def check(game, profile=PROFILE):
     """Run the real command on a throwaway Dolphin folder. -> its output"""
-    with tempfile.TemporaryDirectory() as d:
-        for path, text in (("Sys/GameSettings/TES.ini", "[Core]\nCPUThread = False\n"), ("User/GameSettings/TEST01.ini", game),
-                           ("User/Config/Profiles/Wiimote/good.ini", profile)):
-            os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
-            with open(os.path.join(d, path), "w") as f:
-                f.write(text)
-        r = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "dolphin_settings.py"), "--dol", d, "check", "TEST01"],
-                           capture_output=True, text=True)
-        assert not r.stderr, r.stderr
-        return r.stdout
+    root = os.path.join(REPO, ".cache", "checker")
+    os.makedirs(root, exist_ok=True)
+    d = tempfile.mkdtemp(dir=root)
+    for path, text in (("Sys/GameSettings/TES.ini", "[Core]\nCPUThread = False\n"), ("User/GameSettings/TEST01.ini", game),
+                       ("User/Config/Profiles/Wiimote/good.ini", profile)):
+        os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+        with open(os.path.join(d, path), "w") as f:
+            f.write(text)
+    r = subprocess.run([sys.executable, "-B", os.path.join(REPO, "scripts", "dolphin_settings.py"), "--dol", d, "check", "TEST01"],
+                       capture_output=True, text=True)
+    assert not r.stderr, r.stderr
+    return r.stdout
 
 
 class Checker(unittest.TestCase):
+    def test_nested_worktree_finds_same_portable_dolphin(self):
+        from dolphin_settings import default_dol_dir
+        repo = os.path.join("projects", "setup")
+        for root in (repo, os.path.join(repo, ".worktrees", "test")):
+            self.assertEqual(default_dol_dir(root), os.path.join("projects", "dolphin"))
+
     def test_good_file_has_no_problems(self):
         out = check(GOOD + "[Core]\nOverclock = 1.5\nCPUThread = true\n[Video_Hacks]\nMissingColorValue = 0xFF00FF00\n[Gecko]\n$x\n04000000 1\n")
         self.assertIn("\n0 problem(s), 1 override(s)", out)
@@ -154,7 +162,7 @@ class Specs(unittest.TestCase):
         self.assertIn("DInput/0/Keyboard Mouse:Click 1`", w1d["Buttons/B"])  # right click = B
         self.assertIn("DInput/0/Keyboard Mouse:Cursor X+`", w1d["IR/Right"])  # the mouse is the pointer
         self.assertIn("deadzone(`XInput/0/Gamepad:Right X+`, 0.25)", w1d["IR/Right"])  # the stick still works, without drift
-        self.assertEqual(w1d["IR/Relative Input"], "False")
+        self.assertEqual(w1d["IR/Relative Input"], "True")
         self.assertEqual(dict(w2)["IR/Relative Input"], "True")  # other players: relative stick pointer
         self.assertIn("Keyboard Mouse:Click 0`", w1d["IR/Hide"])
         self.assertNotIn("Keyboard", " ".join(v for _, v in w2))  # only player 1
@@ -176,25 +184,101 @@ class Specs(unittest.TestCase):
         sw = "SDL/0/Nintendo Switch Pro Controller"
         files = pads.build([([sw], True)] + [(["XInput/%d/Gamepad" % i], False) for i in (1, 2, 3)])["WiimoteNew.ini"]
         w1, w2 = dict(files["Wiimote1"]), dict(files["Wiimote2"])
-        # the mouse counts only in mouse mode, the stick always
-        self.assertTrue(w1["IR/Right"].endswith("(`DInput/0/Keyboard Mouse:Cursor X+`) * $mouse"))
-        self.assertIn("deadzone(`%s:Right X+`, 0.25)" % sw, w1["IR/Right"])
-        # the gyro is held centred by a stick click, a pushed stick, a hidden pointer and mouse mode
-        rec = w1["IMUIR/Recenter"]
-        self.assertTrue(rec.startswith("`%s:Thumb R` | ((deadzone(`%s:Right X-`, 0.25)" % (sw, sw)), rec)
-        self.assertTrue(rec.endswith(") > 0.01) | !($here > 0.3) | $mouse"), rec)  # a half-pushed stick counts
-        self.assertNotIn("XInput", rec)  # only pads with a gyro
-        self.assertTrue(dict(pads.build([([sw], True)] * 2)["WiimoteNew.ini"]["Wiimote2"])["IMUIR/Recenter"].endswith("!($here > 0.3)"))
-        hide = w1["IR/Hide"]
-        on, off = hide.split(", 1, if(")[0], hide.split(", 1, if(")[1].split(", 0, $mouse")[0]
-        self.assertTrue(hide.startswith("($mouse = if("))
-        for x in pads.MOUSE_MOVES + pads.KEY_POINTER:  # mouse moves or clicks: mouse mode on
-            self.assertIn("Keyboard Mouse:%s`" % x, on)
-        self.assertIn("`%s:Thumb R`" % sw, off)  # stick click or stick move: off
-        self.assertIn("deadzone(`%s:Right Y-`, 0.25)" % sw, off)
-        self.assertNotIn("Keyboard", off)
-        self.assertNotIn("$mouse", " ".join(w2.values()))  # other players: unchanged
-        self.assertEqual(profile_check.check_profile(list(w1.items()), "Wiimote", NAMES), ([], 0))
+        self.assertEqual(w1["IR/Relative Input Hold"], "$mouse")
+        self.assertIn("!$mouse", w1["IR/Right"])
+        self.assertIn("Cursor X+", w1["IR/Right"])
+        self.assertIn("!$visible | $mouse", w1["IMUIR/Recenter"])
+        self.assertIn("Right X-", w1["IMUIR/Recenter"])
+        self.assertNotIn("$mouse", " ".join(w2.values()))
+        for mode in ("travel", "position"):
+            files = pads.build(pads.assign([], []), pointer=mode)
+            for i in range(1, 5):
+                for profile in (files["WiimoteNew.ini"]["Wiimote%d" % i],
+                                files[os.path.join("Profiles", "Wiimote", "rhf-p%d.ini" % i)]["Profile"]):
+                    self.assertEqual(profile_check.check_profile(profile, "Wiimote", NAMES), ([], 0))
+                    lines = dict(profile)
+                    self.assertEqual(lines["IR/Relative Input"], str(mode == "travel"))
+                    self.assertEqual("IR/Relative Input Hold" in lines, i == 1 and mode == "travel")
+                    for key in pads.IR_DIRS:
+                        self.assertIn("deadzone(", lines[key])
+                        self.assertNotRegex(lines[key], r"[*] +[0-9]")
+                        self.assertIn("!$blocked", lines[key])
+
+    def test_reset_and_galaxy_shake(self):
+        files = pads.build(pads.assign([], ["Nintendo Switch Pro Controller"] * 4))
+        for n in range(1, 5):
+            for layout in ("default", "galaxy", "rhf"):
+                lines = dict(files["WiimoteNew.ini"]["Wiimote%d" % n] if layout == "default" else
+                             files[os.path.join("Profiles", "Wiimote", "%s-p%d.ini" % (layout, n))]["Profile"])
+                for key in ("IR/Recenter", "IMUIR/Recenter", "IR/Hide"):
+                    self.assertIn(":Shoulder R`", lines[key])
+                for axis in "XYZ":
+                    shake = lines["Shake/" + axis]
+                    if layout == "galaxy":
+                        self.assertIn(":Button X`", shake)
+                        self.assertIn(":Button Y`", shake)
+                        self.assertIn(" | ", shake)
+                        self.assertNotIn("Shoulder R", shake)
+                        self.assertNotIn("Button", lines["Buttons/1"] + lines["Buttons/2"])
+                        if n == 1:
+                            self.assertIn("Keyboard Mouse:1`", lines["Buttons/1"])
+                            self.assertIn("Keyboard Mouse:Click 2`", shake)
+                    else:
+                        self.assertIn(":Thumb L`", shake)
+                        self.assertIn(" & ", shake)
+                        self.assertIn("Button", lines["Buttons/1"])
+
+    def test_visibility_sequence(self):
+        # Evaluate just the generated boolean assignments, in Dolphin poll order.
+        def remote(i):
+            expr = pads.pointer_hide([X[i]], None, i == 0)
+            state = {}
+            def poll(stick=0, click=0, mouse=0, button=0, reset=0):
+                values = {"Thumb R": click, "Shoulder R": reset, "Right X+": stick, "Axis X+": mouse, "Click 0": button}
+                for line in expr.split("), ("):
+                    line = line.removeprefix("(").split("), !$visible")[0]
+                    name, rhs = line.split(" = ")
+                    # Dolphin OR on analog inputs takes their maximum.
+                    def maximum(match):
+                        return str(max(values.get(key, 0) for key in re.findall(r":([^`]+)`", match[0])))
+                    rhs = re.sub(r"`[^`]+`(?: \| `[^`]+`)*", maximum, rhs)
+                    rhs = re.sub(r"\$\w+", lambda m: str(int(state.get(m[0], 0))), rhs)
+                    rhs = rhs.replace("!", "1-").replace("if(", "choose(")
+                    state[name] = eval(rhs, {"__builtins__": {}, "choose": lambda c, a, b: a if c else b})
+                return tuple(int(state.get(k, 0)) for k in ("$visible", "$mouse", "$blocked"))
+            return poll
+        p, second = remote(0), remote(1)
+        self.assertEqual(p(reset=1), (0, 0, 0))
+        self.assertEqual(p(mouse=1), (1, 1, 0))
+        self.assertEqual(p(reset=1, stick=1), (1, 0, 1))
+        self.assertEqual(p(stick=1), (1, 0, 1))
+        self.assertEqual(p(), (1, 0, 0))
+        self.assertEqual(p(click=1), (0, 0, 0))
+        self.assertEqual(p(reset=1), (0, 0, 0))
+        p = remote(0)
+        self.assertEqual(p(.15), (0, 0, 0))
+        self.assertEqual(p(.6), (1, 0, 0))
+        for _ in range(20):
+            self.assertEqual(p(click=1), (0, 0, 0))
+        self.assertEqual(second(click=1), (1, 0, 0))
+        self.assertEqual(p(1), (0, 0, 0))
+        self.assertEqual(p(mouse=.02), (0, 0, 0))
+        self.assertEqual(p(mouse=1), (0, 0, 0))
+        self.assertEqual(p(1, 1), (1, 0, 1))
+        self.assertEqual(p(1), (1, 0, 1))
+        self.assertEqual(p(), (1, 0, 0))
+        self.assertEqual(p(mouse=1), (1, 1, 0))
+        self.assertEqual(p(click=1, button=1), (0, 0, 0))
+        self.assertEqual(p(button=1), (0, 0, 0))
+        self.assertEqual(p(click=1), (1, 0, 0))
+        self.assertEqual(p(button=1), (1, 1, 0))
+        self.assertEqual(p(.8), (1, 0, 0))
+        self.assertEqual(second(), (1, 0, 0))
+        self.assertEqual(p(click=1), (0, 0, 0))
+        self.assertEqual(p(button=1), (1, 1, 0))
+        self.assertEqual(p(click=1), (0, 0, 0))
+        self.assertEqual(p(), (0, 0, 0))
+        self.assertEqual(p(click=1), (1, 0, 0))
 
     def test_nintendo_pad_buttons_follow_labels(self):
         sw, xb = "SDL/0/Nintendo Switch Pro Controller", "XInput/0/Gamepad"

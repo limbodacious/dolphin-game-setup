@@ -27,22 +27,30 @@ Every Wii game uses these unless it says otherwise below.
 | Pointer | right stick; on a pad with motion sensors also tilt the pad | mouse |
 | 1, 2 | left, top face buttons (Switch pad: X, Y) | 1, 2 |
 | +, -, HOME | Start, Back, Guide (Home) | E, Q, Enter |
-| Shake the remote | right shoulder button | middle click |
+| Reset pointer | right shoulder (R) | move mouse to center |
+| Shake the remote | hold R and click left stick, or X or Y alone in Galaxy | middle click |
 | D-pad | D-pad | arrow keys |
 | Nunchuk stick | left stick | W A S D |
 | Nunchuk C, Z | left shoulder, left trigger | Left Ctrl, Left Shift |
 
 GameCube games on the keyboard: WASD = stick, arrow keys = C-stick, J = A, K = B, U = X, I = Y, Space = Z, Enter = Start, Q = L, E = R.
 
-**The pointer:**
-- It shows up when you move or click the right stick, or move the mouse.
-- Let go of the right stick and the pointer goes back to the middle.
-- Pads with motion sensors (PlayStation, Switch): tilt the pad to move the pointer from there. Click the right stick to put it back in the middle; pushing the stick also starts it from the middle again.
+**The pointer**
+
+- Move the right stick to show the pointer. Push a little to aim slowly, push farther to move faster and let go to stop where you are. Each player has their own pointer.
+- Click the right stick to hide it. Moving the stick or tilting the pad keeps it hidden. Click again to show it in the middle. Let the stick return to neutral before aiming again.
+- A motion pad can fine-tune your aim by tilting. Moving the stick resets the tilt offset.
+- Player one can move the mouse or click to aim. After deliberately hiding the pointer, click to use the mouse again. A mouse click also presses Wii A or B.
+- Prefer the old stick mapping? Use `python scripts/dolphin_settings.py install --pointer position` with Dolphin closed. In this mode releasing the stick returns it to center. The click toggle works in both modes. A normal install restores travel mode.
+
+**Try Galaxy or Rhythm Heaven without installing**
+
+Close Dolphin and run `Test-Galaxy.bat` or `Test-Rhythm-Heaven.bat`. Press Enter for travel or P then Enter for position. This uses the US game from Dolphin's configured folders. It starts a fresh user folder under `.cache/runs` every time. If an extracted test save is available under `.cache/galaxy-import` or `.cache/rhythm-import` respectively, it starts from a copy. Otherwise it starts empty. Test progress stays in that run's folder. Your usual saves and profiles stay separate.
 
 ## If something is wrong
 
-- **No pointer:** move or click the right stick, or move the mouse.
-- **Pointer off-centre:** click the right stick (press it down).
+- **No pointer:** click the right stick or a mouse button.
+- **Pointer off-centre:** press R to reset aim without changing visibility.
 - **`Install.bat` says "close Dolphin first":** close Dolphin and double-click it again.
 - **"Python is not installed":** do step 1, then double-click `Install.bat` again.
 - **The wrong player moves after you unplug a pad:** restart the game.
@@ -52,7 +60,7 @@ GameCube games on the keyboard: WASD = stick, arrow keys = C-stick, J = A, K = B
 ## Games with their own setup
 
 - **Rhythm Heaven Fever:** press A and B at the same moment on the title screen. Keyboard: J and K also work as A and B.
-- **Super Mario Galaxy:** the controls above.
+- **Super Mario Galaxy:** X or Y shakes the remote to spin. Wii 1 and 2 are keyboard-only. ZR still shoots Star Bits.
 
 Every other game uses the controls above and Dolphin's own settings.
 
@@ -74,7 +82,7 @@ Other games already work with the default buttons. For the best speed on your PC
 | `scripts/dolphin_settings.py` | `build` makes `ALL-SETTINGS.ini` from Dolphin's source. `verify` proves the list has no gaps (every setting, default, option, description and range, and every key in all 1,883 shipped game files). `check <ID>` finds mistakes in a game file and its controller profiles. `install` copies game files and controller layouts into DOL and backs up what it replaces |
 | `scripts/specs.py` | Reads CPU, graphics, memory and screen. `specs.py <ID>` prints the best settings for that game on this PC, with a reason for each |
 | `scripts/pads.py` | Gives every connected pad a player slot. `list` shows who gets what, `apply` writes it, `play` writes it and starts Dolphin |
-| `scripts/gametest.py` | Plays a game by itself with pretend pads in a throwaway copy of the settings; reports speed and takes screenshots |
+| `scripts/gametest.py` | Plays a game by itself with pretend pads in a fresh retained folder; reports speed and takes screenshots |
 | `scripts/setting_info.txt` | Plain-words description and range of every setting, each marked: from Dolphin's menu, from its source, or unverified |
 | `scripts/profile_check.py`, `setting_info.py`, `virtual_pad.py` | Helpers for the scripts above |
 | `tests/test_all.py` | Planted mistakes the checker must catch, pad assignment, advice. Run after every change |
@@ -110,8 +118,8 @@ Dolphin 2609b, the GameCube and Wii emulator, installed 2026-12-20 from the offi
 - **Run `apply` again** when you get a new kind of pad. Plug in one unknown pad at a time so its name can be learned.
 - **Xbox-type pads** (many third-party pads count as these) use XInput. **PlayStation and Switch pads** use SDL names. Tested here: two real Xbox-type pads are recognised, and pretend pads play. PlayStation and Switch pads are covered by automated tests only, not by a real pad.
 - **Side effect:** a game sees four players connected even when fewer are playing. Dolphin announces that on screen ("Wii Remote N connected", then the game disconnects the ones it does not use). Dolphin can only hide all on-screen messages, not these alone, so `pads.py apply` turns them all off (`[Interface] OnScreenDisplayMessages = False`).
-- **Pointer:** hidden until its player clicks the right stick (press it down), clicks the mouse, or moves the stick, then it stays. On pads with a gyro (PlayStation, Switch) tilting the pad moves the pointer too. The gyro is held centred (`IMUIR/Recenter`) while the pointer is hidden, while the right stick is pushed and on a stick click: Dolphin adds the gyro's angle to the stick's, so a pad held tilted in the hands would otherwise point above the TV, out of the stick's reach, and after a tilt the stick's rest point would no longer be the centre. Tested 2026-12-20 with a pretend gyro pad tilted 40 degrees, in Rhythm Heaven's level select and Galaxy's file select. Xbox-type pads have no gyro: the right stick moves the pointer.
-- **Keyboard and mouse (player 1, always on, with or without a pad):** same as Dolphin's own built-in keyboard default. Wii: mouse = pointer, left click = A, right click = B, middle click = shake, WASD = Nunchuk stick, arrow keys = D-pad, 1 = 1, 2 = 2, Q = -, E = +, Enter = Home, Left Ctrl = C, Left Shift = Z. GameCube: WASD = main stick, arrow keys = C-stick, J = A, K = B, U = X, I = Y, Space = Z, Enter = Start, Q = L, E = R, 1/2/3/4 = D-pad. Files: `Layouts/Keyboard/` (`<layout name>.ini` is used for that game only; Rhythm Heaven Fever takes left/right click or J/K). Always on because the settings are written when `pads.py` runs, not when Dolphin starts. Because the mouse points in absolute mode, player 1's pad stick also moves the pointer by position, with a 25% dead zone; players 2 to 4 use the relative stick pointer. Player 1 switches by itself between mouse mode (the mouse moved or clicked: the mouse alone places the pointer and the gyro is held centred) and pad mode (the right stick moved or clicked: stick and gyro only, so a right-stick click puts the pointer in the centre). In absolute mode Dolphin's own recentre does nothing (`Cursor.cpp`), hence the switch.
+- **Pointer movement** uses Dolphin's relative input at 100% of its usual speed. The stick retains a 25% dead zone. The mouse uses absolute coordinates. Dolphin switches modes through IR/Relative Input Hold. See [Cursor.cpp](https://github.com/dolphin-emu/dolphin/blob/2609b/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp).
+- **Keyboard and mouse** work alongside player one's pad. See Layouts/Keyboard for each game's bindings.
 - **Pointer range:** `IR/Total Yaw = 19.3`, `IR/Total Pitch = 19.4` instead of Dolphin's 25 and 20. Measured 2026-12-20 in Rhythm Heaven's HOME menu: with 25/20 the pointer went 1.30x too far sideways, so the mouse at the window edge put it off the screen; now the stick at 33/50/67% lands within 2 px of where it should.
 - **Worn sticks:** the layouts ignore small stick movement (`Dead Zone`). Without it, a stick resting at 0.15 pushed the pointer off the screen.
 - A pad unplugged mid-game can make Dolphin renumber Xbox-type pads. If the wrong player moves, restart the game.
@@ -123,8 +131,9 @@ Default Wii layout, remote pointed at the TV plus Nunchuk:
 | Bottom face button | A |
 | Right trigger or right face button | B |
 | Left, top face button | 1, 2 |
-| Right stick (click it to center) | pointer |
-| Right shoulder | shake the remote |
+| Right stick (click to hide or show centered) | pointer |
+| Right shoulder | reset pointer |
+| Right shoulder + left stick click | shake the remote (Galaxy uses X or Y instead) |
 | Left stick | Nunchuk stick (click it to shake the Nunchuk) |
 | Left shoulder, left trigger | C, Z |
 | Start, Back, Guide | +, -, HOME |

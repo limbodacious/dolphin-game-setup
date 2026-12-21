@@ -142,8 +142,16 @@ def fetch(tag, path) -> str:
     return _cache[(tag, path)]
 
 
+def default_dol_dir(repo):
+    """Portable Dolphin sits beside the main repo, including for .worktrees/<branch>."""
+    parent = os.path.dirname(repo)
+    if os.path.basename(parent) == ".worktrees":
+        parent = os.path.dirname(os.path.dirname(parent))
+    return os.path.join(parent, "dolphin")
+
+
 def dol_dir(args):
-    d = args.dol or os.environ.get("DOLPHIN_DIR") or os.path.join(os.path.dirname(REPO), "dolphin")
+    d = args.dol or os.environ.get("DOLPHIN_DIR") or default_dol_dir(REPO)
     if not os.path.isdir(os.path.join(d, "Sys")):
         die("DOL not found at %s (use --dol or DOLPHIN_DIR)" % d)
     return d
@@ -618,7 +626,7 @@ def cmd_install(args):
             print("new      ", os.path.relpath(d, dol))
         os.makedirs(os.path.dirname(d), exist_ok=True)
         shutil.copy2(s, d)
-    pads.apply(dol)  # the game files name profiles that only exist after this
+    pads.apply(dol, args.pointer)  # the game files name profiles that only exist after this
 
 
 def main():
@@ -632,7 +640,9 @@ def main():
     c.add_argument("id")
     c.add_argument("--rev", type=int)
     c.set_defaults(fn=cmd_check)
-    sub.add_parser("install").set_defaults(fn=cmd_install)
+    install = sub.add_parser("install")
+    install.add_argument("--pointer", choices=("travel", "position"), default="travel")
+    install.set_defaults(fn=cmd_install)
     a = ap.parse_args()
     a.fn(a)
 

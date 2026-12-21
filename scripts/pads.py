@@ -61,7 +61,9 @@ def other_pads():
 
 def scan(dol):
     """Start Dolphin for a few seconds with an empty settings folder and read the pad names it logs."""
-    tmp = tempfile.mkdtemp(prefix="dolphin-pads-")
+    root = os.path.join(REPO, ".cache")
+    os.makedirs(root, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="dolphin-pads-", dir=root)
     os.makedirs(os.path.join(tmp, "Config"))
     with open(os.path.join(tmp, "Config", "Logger.ini"), "w") as f:
         f.write("[Options]\nWriteToFile = True\nVerbosity = 4\n[Logs]\nCI = True\n")
@@ -81,7 +83,6 @@ def scan(dol):
     finally:
         p.kill()
         p.wait()
-        shutil.rmtree(tmp, ignore_errors=True)
     return sorted({n.strip() for n in names})
 
 
@@ -157,7 +158,41 @@ def read_keyboard(kind, name="default"):
     return {}, []
 
 
-def expand(layout, kind, devices, connected, rename=None, keyboard=None):
+def pointer_hide(devices, rename, keyboard):
+    """Dolphin variables belong to one remote. Update them once per IR poll, in order."""
+    def inputs(names):
+        return " | ".join("`%s:%s`" % (d, pad_name(d, x, rename)) for d in devices for x in names)
+
+    steps = [
+        "$down = (%s)" % inputs(["Thumb R"]),
+        "$reset = (%s)" % inputs(["Shoulder R"]),
+        "$press = $down & !$held",
+        "$held = $down",
+        "$moving = ((%s) > 0.3) & !$reset" % inputs(POINTER),
+    ]
+    if keyboard:
+        # Absolute cursor coordinates never count as activity. A held mouse button
+        # must not take over again after a thumb click. Once explicitly
+        # hidden, require a fresh click before accepting mouse motion again.
+        mouse = lambda names: " | ".join("`%s:%s`" % (KEYBOARD, x) for x in names)
+        steps += [
+            "$button = (%s)" % mouse(KEY_POINTER),
+            "$activity = (((%s) > 0.3) & (!$locked | $visible)) | ($button & !$previous)" % mouse(MOUSE_MOVES),
+            "$previous = $button",
+            "$mouse = if($down | $reset | $moving, 0, $activity | $mouse)",
+        ]
+    # A stick can wake the initial hidden state, never an explicit hide.
+    # Wait for neutral after showing or resetting, even in absolute position mode.
+    steps += [
+        "$blocked = ($down | $reset | $blocked) & ((%s) > 0.25)" % inputs(POINTER),
+        "$locked = if($press, $visible, $locked)",
+        "$visible = if($press, !$visible, $visible | ($moving & !$locked)%s)" %
+        (" | $mouse" if keyboard else ""),
+    ]
+    return ", ".join("(%s)" % s for s in steps) + ", !$visible"
+
+
+def expand(layout, kind, devices, connected, rename=None, keyboard=None, pointer="travel"):
     """Layout lines for one player, with every button pointing at that player's device(s).
     keyboard: the keys of read_keyboard(); they are added next to the pad buttons (player 1 with no pad)."""
     out, keyboard = [("Device", devices[0])], keyboard or {}
@@ -169,55 +204,49 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None):
         else:
             devs = devices
         if "`" in val:
-            if keyboard and key in IR_DIRS:  # absolute pointer: the stick's own dead zone goes into the expression
+            if key in IR_DIRS:
                 val = re.sub("`([^`]+)`", lambda m: "deadzone(`%s`, %s)" % (m[0][1:-1], STICK_DEAD), val)
             parts = [re.sub("`([^`]+)`", lambda m: m[0] if m[0].startswith("deadzone") else "`%s:%s`" % (d, pad_name(d, m[1], rename)), val) for d in devs]
             val = parts[0] if len(parts) == 1 else " | ".join("(%s)" % p if "&" in p else p for p in parts)
+            if key in IR_DIRS:
+                # Use Dolphin's full native speed after the stick dead zone.
+                val = "(%s) * $visible * !$blocked" % val
+                if keyboard:
+                    val += " * !$mouse"
             if key in keyboard:
                 keys = re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), keyboard[key])
                 # The mouse moves the pointer only in mouse mode ($mouse, set in IR/Hide below), so a mouse
                 # resting off-centre does not pull the pad's pointer away from the centre.
                 val += " | " + ("(%s) * $mouse" % keys if key in IR_DIRS else keys)
             if key == "IMUIR/Recenter":
-                # The gyro is held centred (Recenter: yaw 0, pitch = how the pad is held now; Dynamics.cpp,
-                # EmulateIMUCursor) while the pointer is hidden and while the right stick is pushed. Dolphin adds
-                # the gyro's angle to the stick's (WiimoteEmu.cpp, GetTotalTransformation), so without this a pad held
-                # tilted in the hands points above the TV and the stick alone cannot bring the pointer back, and after
-                # a tilt the stick's rest point is no longer the centre. Now the stick always starts from the centre
-                # and the gyro moves the pointer from wherever the stick left it.
+                # Dolphin adds gyro rotation to the cursor. Clear it even on
+                # small intentional pushes and while the pointer is parked.
                 stick = " | ".join("deadzone(`%s:%s`, %s)" % (d, pad_name(d, x, rename), STICK_DEAD)
                                    for d in devs for x in POINTER)
-                # "> 0.01": Dolphin reads a button as pressed only from 0.5 up (ControlReference::GetState<bool>),
-                # and a stick pushed halfway reads less than that past its dead zone.
-                val += " | ((%s) > 0.01) | !($here > 0.3)" % stick
+                val += " | ((%s) > 0.01) | !$visible" % stick
                 if keyboard:
-                    # Mouse mode holds it too, so a pad lying on the desk does not shift the mouse pointer.
                     val += " | $mouse"
+        elif not val and key in keyboard:
+            # A game may free a pad button while retaining keyboard access.
+            val = re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), keyboard[key])
+        elif key == "IR/Relative Input":
+            val = str(pointer == "travel")
+        elif key == "IR/Dead Zone":
+            val = "0"  # already applied to each pad axis, never to the mouse
         elif key in keyboard and "`" not in keyboard[key]:
-            val = keyboard[key]  # a setting the keyboard changes, e.g. IR/Relative Input
+            val = keyboard[key]
         out.append((key, val))
     if kind == "Wiimote":
         out.append(("Source", "1"))  # 1 = emulated remote, present from the start
         if any(k.startswith("IR/") for k, _ in out):
-            # The pointer stays hidden until its player summons it: click the right stick, or move it.
-            # (IR/Auto-Hide would also hide it whenever the player holds the pointer still.)
-            moves = ["`%s:%s`" % (d, pad_name(d, x, rename)) for d in devices for x in POINTER + ("Thumb R",)]
-            moves += ["`%s:%s`" % (KEYBOARD, x) for x in MOUSE_MOVES + KEY_POINTER if keyboard]
-            hide = "($here = max($here, %s)), !($here > 0.3)" % " | ".join(moves)
-            if keyboard:
-                # Mouse mode: on when the mouse moves or clicks, off when the right stick moves past its dead zone
-                # or is clicked. Off = the pointer comes from the stick and the gyro only, so a right-stick click
-                # puts it in the centre (player 1 is in absolute mode, where IR/Recenter does nothing: Cursor.cpp).
-                mouse = " | ".join("`%s:%s`" % (KEYBOARD, x) for x in MOUSE_MOVES + KEY_POINTER)
-                stick = " | ".join("deadzone(`%s:%s`, %s)" % (d, pad_name(d, x, rename), STICK_DEAD)
-                                   for d in devices for x in POINTER)
-                click = " | ".join("`%s:%s`" % (d, pad_name(d, "Thumb R", rename)) for d in devices)
-                hide = "($mouse = if((%s) > 0.01, 1, if((%s | %s) > 0.01, 0, $mouse))), %s" % (mouse, stick, click, hide)
-            out.append(("IR/Hide", hide))
+            out.append(("IR/Hide", pointer_hide(devices, rename, keyboard)))
+            if keyboard and pointer == "travel":
+                # Dolphin XORs this with Relative Input. Mouse stays absolute.
+                out.append(("IR/Relative Input Hold", "$mouse"))
     return out
 
 
-def build(players, rename=None, keyboard=True):
+def build(players, rename=None, keyboard=True, pointer="travel"):
     """-> {relative path under User/Config: {section: lines}}
     Player 1 always gets the keyboard too, so the file stays right whether or not a pad is plugged in
     when Dolphin starts (keyboard=False: never)."""
@@ -227,7 +256,7 @@ def build(players, rename=None, keyboard=True):
             layout = read_layout(os.path.join(LAYOUTS, kind, fn))
             keys = read_keyboard(kind, fn[:-4])[0] if keyboard else {}
             for n, (devs, on) in enumerate(players, 1):
-                lines = expand(layout, kind, devs, on, rename, keys if n == 1 else None)
+                lines = expand(layout, kind, devs, on, rename, keys if n == 1 else None, pointer)
                 if fn == "default.ini":
                     files.setdefault(conf, {})[sec % n] = lines
                 else:
@@ -285,7 +314,7 @@ def running():
     return "Dolphin.exe" in r.stdout
 
 
-def players_now(dol):
+def players_now(dol, remember=True):
     """Who gets which pad right now. Prints it and remembers names of new pads."""
     memo, learned = os.path.join(dol, "User", "dolphin-game-setup-pads.json"), {}
     if os.path.isfile(memo):
@@ -293,7 +322,7 @@ def players_now(dol):
             learned = json.load(f)
     before = dict(learned)
     players = assign(xinput_slots(), name_pads(dol, other_pads(), learned), learned.values())
-    if learned != before:
+    if remember and learned != before:
         with open(memo, "w", encoding="utf-8") as f:
             json.dump(learned, f, indent=1)
     real = [(n, d[0]) for n, (d, on) in enumerate(players, 1) if on]
@@ -312,10 +341,10 @@ def players_now(dol):
     return players
 
 
-def apply(dol):
+def apply(dol, pointer="travel"):
     user = os.path.join(dol, "User")
     bak = os.path.join(user, "Backup-dolphin-game-setup", datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-pads")
-    changed = write(user, build(players_now(dol)), bak)
+    changed = write(user, build(players_now(dol), pointer=pointer), bak)
     print("changed: %s" % (", ".join(changed) or "nothing"))
     if os.path.isdir(bak):
         print("old copies: %s" % os.path.relpath(bak, dol))
@@ -326,6 +355,7 @@ def main():
     ap.add_argument("--dol")
     ap.add_argument("cmd", choices=["list", "apply", "play"])
     ap.add_argument("game", nargs="?")
+    ap.add_argument("--pointer", choices=("travel", "position"), default="travel")
     a = ap.parse_args()
     dol = dol_dir(a)
     if a.cmd == "list":
@@ -333,7 +363,7 @@ def main():
         return
     if running():
         die("close Dolphin first: it writes its own controller files when it closes")
-    apply(dol)
+    apply(dol, a.pointer)
     if a.cmd == "play":
         subprocess.Popen([os.path.join(dol, "Dolphin.exe")] + (["-e", a.game] if a.game else []))
 

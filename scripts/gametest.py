@@ -3,7 +3,7 @@
 
   gametest.py SOME01 --steps "wait 20; shot; tap 1 Button B; wait 5; shot"
 
-It runs the real Dolphin with a throwaway user folder: your saves, settings and game files are copied in,
+It runs the real Dolphin with a fresh, retained user folder with project profiles and optional test save,
 nothing is written back. Pretend pads (virtual_pad.py) press the buttons through the real Layouts/.
 
 Steps, separated by ';' (players 1 to 4; buttons by position, e.g. Button A = bottom, Start, Pad N, Trigger R):
@@ -45,23 +45,36 @@ def find_game(dol, gid):
     die("no game with ID %s in Dolphin's game folders" % gid)
 
 
-def make_user(dol, user, plugged, keyboard=False):
-    src = os.path.join(dol, "User")
-    for d in ("Wii", "GC", "GameSettings", "Cache", "Load"):
-        if os.path.isdir(os.path.join(src, d)):
-            shutil.copytree(os.path.join(src, d), os.path.join(user, d))
-    # The repo's game files win over the installed ones: this is where a change is tried first.
-    os.makedirs(os.path.join(user, "GameSettings"), exist_ok=True)
-    for f in glob.glob(os.path.join(glob.escape(pads.REPO), "GameSettings", "*.ini")):
-        shutil.copy2(f, os.path.join(user, "GameSettings"))
-    os.makedirs(os.path.join(user, "Config"))
-    for f in ("Dolphin.ini", "GFX.ini"):
-        if os.path.isfile(os.path.join(src, "Config", f)):
-            shutil.copy2(os.path.join(src, "Config", f), os.path.join(user, "Config", f))
+def new_run(root=None):
+    root = root or os.path.join(pads.REPO, ".cache", "runs")
+    os.makedirs(root, exist_ok=True)
+    return tempfile.mkdtemp(dir=root, prefix="run-")
+
+
+SAVE_FILES = {"RMGE01": ("524d4745", "GameData.bin"), "SOME01": ("534f4d45", "Riq.dat")}
+
+
+def make_user(dol, user, plugged, keyboard=False, save=None, real=False, pointer="travel", gid="RMGE01"):
+    os.makedirs(user)
+    if save:
+        if gid not in SAVE_FILES:
+            die("--save supports only US Galaxy and Rhythm Heaven Fever")
+        title, filename = SAVE_FILES[gid]
+        data = os.path.join(user, "Wii", "title", "00010000", title, "data")
+        os.makedirs(data)
+        for name in ("banner.bin", filename):
+            shutil.copy2(os.path.join(save, name), data)
+    shutil.copytree(os.path.join(pads.REPO, "GameSettings"), os.path.join(user, "GameSettings"))
     # A missing Xbox-type pad comes first, as in a real late join.
     players = [(["DSUClient/%d/vpad" % i] if i + 1 in plugged else
                 ["XInput/%d/Gamepad" % i, "DSUClient/%d/vpad" % i], i + 1 in plugged) for i in range(4)]
-    files = pads.build(players, DSU, keyboard=keyboard)
+    if real:
+        players = pads.players_now(dol, remember=False)
+    files = pads.build(players, None if real else DSU, keyboard=keyboard, pointer=pointer)
+    files["Dolphin.ini"]["Analytics"] = [("PermissionAsked", "True"), ("Enabled", "False")]
+    if real:
+        pads.write(user, files)
+        return
     files["Dolphin.ini"].update({
         "DSP": [("Volume", "0")], "Interface": [("ConfirmStop", "False"), ("OnScreenDisplayMessages", "True")],
         "Input": [("BackgroundInput", "True")], "General": [("HotkeysRequireFocus", "False")],
@@ -71,12 +84,7 @@ def make_user(dol, user, plugged, keyboard=False):
     cfg("DSUClient.ini", {"Server": [("Enabled", "True"), ("Entries", "".join("%s:127.0.0.1:%d;" % e for e in PORTS.items()))]})
     cfg("Logger.ini", {"Options": [("WriteToFile", "True"), ("Verbosity", "4")], "Logs": [("IOS_WIIMOTE", "True"), ("CI", "True"), ("CORE", "True")]})
     cfg("Hotkeys.ini", {"Hotkeys": [("Device", "DSUClient/0/ctl"), ("General/Take Screenshot", "`Triangle`"), ("General/Exit", "`PS`")]})
-    gfx, text = os.path.join(user, "Config", "GFX.ini"), ""
-    if os.path.isfile(gfx):
-        with open(gfx, encoding="utf-8") as f:
-            text = f.read()
-    with open(gfx, "w", encoding="utf-8") as f:
-        f.write(pads.merge(text, {"Settings": [("LogRenderTimeToFile", "True")]}, whole=False))
+    cfg("GFX.ini", {"Settings": [("LogRenderTimeToFile", "True")]})
 
 
 def window_titles(pid):
@@ -133,19 +141,22 @@ def speed(user, mark):
     return txt
 
 
-def run(dol, game, steps, outdir, plugged, options=(), keyboard=False):
-    user = os.path.join(tempfile.mkdtemp(prefix="dolphin-test-"), "User")
-    os.makedirs(user)
-    make_user(dol, user, plugged, keyboard)
-    lost = missing_profiles(user, tool_header(dol, game).get("Game ID", "??????"))
+def run(dol, game, steps, outdir, plugged, options=(), keyboard=False, save=None, real=False, pointer="travel"):
+    outdir = new_run(outdir)
+    user = os.path.join(outdir, "User")
+    print("Test folder:", outdir, flush=True)
+    gid = tool_header(dol, game).get("Game ID", "??????")
+    make_user(dol, user, plugged, keyboard, save, real, pointer, gid)
+    lost = missing_profiles(user, gid)
     if lost:
-        shutil.rmtree(os.path.dirname(user), ignore_errors=True)
         die("controller profile not found: " + ", ".join(lost))
+    args = [os.path.join(dol, "Dolphin.exe"), "-u", user, "-b", "-e", game]
+    if real:
+        return subprocess.call(args)
     vp, ctl = VirtualPads(PORTS["vpad"]), VirtualPads(PORTS["ctl"])
     ctl.plug(0)
     for n in plugged:
         vp.plug(n - 1)
-    args = [os.path.join(dol, "Dolphin.exe"), "-u", user, "-b", "-e", game]
     for o in options:
         args += ["-C", o]
     p, mark, shots, results = subprocess.Popen(args), {}, 0, []
@@ -159,7 +170,10 @@ def run(dol, game, steps, outdir, plugged, options=(), keyboard=False):
                 seen = titles
                 print("%-28s still no picture; open windows: %s" % ("start", " / ".join(titles)))
         print("%-28s %.0f seconds until the first frame" % ("start", time.time() - t0))
-        for step in [s.strip() for s in steps.split(";") if s.strip()]:
+        for step in steps.split(";") if isinstance(steps, str) else steps:
+            step = step.strip()
+            if not step:
+                continue
             word, _, rest = step.partition(" ")
             if p.poll() is not None:
                 print("Dolphin stopped by itself (code %s) before: %s" % (p.returncode, step))
@@ -171,6 +185,8 @@ def run(dol, game, steps, outdir, plugged, options=(), keyboard=False):
                 results.append(s)
                 print("%-28s %s" % (step, s))
             elif word == "shot":
+                if rest and not re.fullmatch(r"[A-Za-z0-9_-]+", rest):
+                    die("use letters, numbers, hyphens or underscores in shot names")
                 d, before = os.path.join(user, "ScreenShots"), set(glob.glob(os.path.join(user, "ScreenShots", "**", "*.png"), recursive=True))
                 ctl.tap(0, "Triangle")
                 end, new = time.time() + 5, set()
@@ -220,13 +236,15 @@ def run(dol, game, steps, outdir, plugged, options=(), keyboard=False):
         log = os.path.join(user, "Logs", "dolphin.log")
         if os.path.isfile(log):
             shutil.copy2(log, os.path.join(outdir, "dolphin.log"))
-        shutil.rmtree(os.path.dirname(user), ignore_errors=True)
     return results
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dol")
+    ap.add_argument("--pointer", choices=("travel", "position"), default="travel")
+    ap.add_argument("--real", action="store_true", help="play manually with physical pads and keyboard")
+    ap.add_argument("--save", help="directory containing extracted US Galaxy or Rhythm Heaven Fever save files")
     ap.add_argument("game", help="game ID (looked up in Dolphin's game folders) or a file")
     ap.add_argument("--steps", default="wait 30; shot; wait 10; shot")
     ap.add_argument("--pads", default="1", help="players with a pad at the start, e.g. 1,2")
@@ -237,10 +255,11 @@ def main():
     dol = dol_dir(a)
     if pads.running():
         die("close Dolphin first, so the speed numbers mean something")
-    out = os.path.abspath(a.out or tempfile.mkdtemp(prefix="dolphin-shots-"))
-    os.makedirs(out, exist_ok=True)
-    run(dol, find_game(dol, a.game), a.steps, out, {int(x) for x in a.pads.split(",") if x}, a.C, a.keyboard)
-    print("files:", out)
+    game = find_game(dol, a.game)
+    result = run(dol, game, a.steps, a.out, {int(x) for x in a.pads.split(",") if x},
+                 a.C, a.keyboard or a.real, a.save, a.real, a.pointer)
+    if a.real:
+        sys.exit(result)
 
 
 if __name__ == "__main__":
