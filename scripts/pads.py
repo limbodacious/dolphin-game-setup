@@ -310,6 +310,10 @@ def read_keyboard(kind, folder=None):
     return {}, []
 
 
+DPAD = ("D-Pad/Up", "D-Pad/Down", "D-Pad/Left", "D-Pad/Right")
+WAKE_POLLS = 20  # how long the pointer leaves the screen to wake a game's pointer; Dolphin polls a remote about 200 times a second
+
+
 def pointer_hide(src, rename, keyboard):
     """Dolphin variables belong to one remote. Update them once per IR poll, in order."""
     src = src if isinstance(src, Fixed) else Fixed(src)
@@ -338,15 +342,26 @@ def pointer_hide(src, rename, keyboard):
             "$wasmouse = $mouse",
             "$mouse = if($down | $reset | $moving, 0, $activity | $mouse)",
         ]
+    # Some games (Rhythm Heaven's level select) hide their own pointer when the D-pad is used, and bring it back
+    # only when the pointer comes back onto the screen. So after a D-pad press, the next stick click, stick push or
+    # mouse use takes the pointer away for a moment ($gap, in IR polls) and back, instead of hiding it.
+    arrows = [keyboard[k] for k in DPAD if isinstance(keyboard, dict) and "`" in keyboard.get(k, "")]
+    dpad = " | ".join([inputs(SLOT_CH)] + [re.sub("`([^`]+)`", lambda m: "`%s:%s`" % (KEYBOARD, m[1]), a) for a in arrows])
+    steps += [
+        "$dpad = (%s)" % dpad,
+        "$wake = $stale & $visible & ($press | $moving%s)" % (" | $activity" if keyboard else ""),
+        "$stale = if($wake, 0, $stale | ($dpad & $visible))",
+    ]
     # A stick can wake the initial hidden state, never an explicit hide.
     # Wait for neutral after showing or resetting, even in absolute position mode.
     steps += [
         "$blocked = ($down | $reset | $blocked) & ((%s) > 0.25)" % inputs(POINTER),
         "$locked = if($press, $visible, $locked)",
-        "$visible = if($press, !$visible%s, $visible | ($moving & !$locked)%s)" %
+        "$visible = if($press, !$visible | $wake%s, $visible | ($moving & !$locked)%s)" %
         ((" | $wasmouse", " | $mouse") if keyboard else ("", "")),
+        "$gap = if($wake, %d, if($gap > 0, $gap - 1, 0))" % WAKE_POLLS,
     ]
-    return ", ".join("(%s)" % s for s in steps) + ", !$visible"
+    return ", ".join("(%s)" % s for s in steps) + ", !$visible | ($gap > 0)"
 
 
 def expand(layout, kind, devices, connected=True, rename=None, keyboard=None, pointer="travel"):

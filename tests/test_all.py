@@ -29,6 +29,29 @@ def check(game, profile=PROFILE):
     return r.stdout
 
 
+
+# Evaluate just the generated boolean assignments, in Dolphin poll order.
+def pointer_remote(i, keyboard=None):
+    expr = pads.pointer_hide([X[i]], None, keyboard if keyboard is not None else i == 0)
+    state = {}
+    def poll(stick=0, click=0, mouse=0, button=0, reset=0, dpad=0, arrow=0):
+        values = {"Thumb R": click, "Shoulder R": reset, "Right X+": stick, "Axis X+": mouse, "Click 0": button,
+                  "Pad E": dpad, "RIGHT": arrow}
+        for line in expr.split("), ("):
+            line = line.removeprefix("(").split("), !$visible")[0]
+            name, rhs = line.split(" = ")
+            # Dolphin OR on analog inputs takes their maximum.
+            def maximum(match):
+                return str(max(values.get(key, 0) for key in re.findall(r":([^`]+)`", match[0])))
+            rhs = re.sub(r"`[^`]+`(?: \| `[^`]+`)*", maximum, rhs)
+            rhs = re.sub(r"\$\w+", lambda m: str(int(state.get(m[0], 0))), rhs)
+            rhs = rhs.replace("!", "1-").replace("if(", "choose(")
+            state[name] = eval(rhs, {"__builtins__": {}, "choose": lambda c, a, b: a if c else b})
+        return tuple(int(state.get(k, 0)) for k in ("$visible", "$mouse", "$blocked"))
+    poll.shown = lambda: bool(state.get("$visible")) and not state.get("$gap")
+    return poll
+
+
 class Checker(unittest.TestCase):
     def test_nested_worktree_finds_same_portable_dolphin(self):
         from dolphin_settings import default_dol_dir
@@ -303,24 +326,7 @@ class Specs(unittest.TestCase):
                         self.assertIn("Button", lines["Buttons/1"])
 
     def test_visibility_sequence(self):
-        # Evaluate just the generated boolean assignments, in Dolphin poll order.
-        def remote(i):
-            expr = pads.pointer_hide([X[i]], None, i == 0)
-            state = {}
-            def poll(stick=0, click=0, mouse=0, button=0, reset=0):
-                values = {"Thumb R": click, "Shoulder R": reset, "Right X+": stick, "Axis X+": mouse, "Click 0": button}
-                for line in expr.split("), ("):
-                    line = line.removeprefix("(").split("), !$visible")[0]
-                    name, rhs = line.split(" = ")
-                    # Dolphin OR on analog inputs takes their maximum.
-                    def maximum(match):
-                        return str(max(values.get(key, 0) for key in re.findall(r":([^`]+)`", match[0])))
-                    rhs = re.sub(r"`[^`]+`(?: \| `[^`]+`)*", maximum, rhs)
-                    rhs = re.sub(r"\$\w+", lambda m: str(int(state.get(m[0], 0))), rhs)
-                    rhs = rhs.replace("!", "1-").replace("if(", "choose(")
-                    state[name] = eval(rhs, {"__builtins__": {}, "choose": lambda c, a, b: a if c else b})
-                return tuple(int(state.get(k, 0)) for k in ("$visible", "$mouse", "$blocked"))
-            return poll
+        remote = pointer_remote
         p, second = remote(0), remote(1)
         self.assertEqual(p(reset=1), (0, 0, 0))
         self.assertEqual(p(mouse=1), (1, 1, 0))
@@ -366,6 +372,32 @@ class Specs(unittest.TestCase):
         self.assertEqual(p(click=1), (1, 0, 0))
         self.assertEqual(p(), (1, 0, 0))
         self.assertEqual(p(click=1), (0, 0, 0))
+
+    def test_pointer_wakes_after_dpad(self):
+        """Rhythm Heaven's level select hides its pointer when the D-pad is used and brings it back only when the
+        pointer comes back onto the screen: after a D-pad press one stick click, stick push or mouse move does that."""
+        expr = pads.pointer_hide(["XInput/1/Gamepad"], None, {"D-Pad/Right": "`RIGHT`"})
+        self.assertIn("XInput/1/Gamepad:Pad E`", expr)
+        self.assertIn("Keyboard Mouse:RIGHT`", expr)
+        self.assertTrue(expr.endswith(", !$visible | ($gap > 0)"))
+        self.assertEqual(profile_check.check_profile([("Device", "XInput/1/Gamepad"), ("IR/Hide", expr)], "Wiimote", NAMES), ([], 0))
+        for keyboard, use in ((False, {"click": 1}), (False, {"stick": 1}), ({"D-Pad/Right": "`RIGHT`"}, {"mouse": 1})):
+            p = pointer_remote(1, keyboard)
+            p(click=1), p()
+            self.assertTrue(p.shown())
+            p(dpad=1) if not keyboard else p(arrow=1)
+            p()
+            self.assertTrue(p.shown())  # the game hid it; our side still has it shown
+            p(**use)
+            self.assertFalse(p.shown(), use)  # away for a moment...
+            for _ in range(pads.WAKE_POLLS):
+                p(**{k: v for k, v in use.items() if k != "click"})
+            self.assertTrue(p.shown(), use)  # ...and back, so the game shows it
+            p(), p(click=1), p()
+            if "mouse" in use:  # mouse mode: the first click hands the pointer to the controller (see above)
+                self.assertTrue(p.shown())
+                p(click=1), p()
+            self.assertFalse(p.shown())  # without a new D-pad press, a click hides it as before
 
     def test_nintendo_pad_buttons_follow_labels(self):
         sw, xb = "SDL/0/Nintendo Switch Pro Controller", "XInput/0/Gamepad"
