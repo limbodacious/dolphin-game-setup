@@ -9,14 +9,15 @@ How a pad can join while a game runs: Dolphin reads "is there a Wii Remote here?
 So all four remotes (and all four GameCube ports) are switched on from the start, and the buttons of an
 empty player slot already point at the next pads that could show up. Nothing has to run in the background.
 
-Layouts/<Wiimote|GCPad>/*.ini hold the buttons by position. default.ini is used for every game without a
-layout of its own; any other file becomes the Dolphin profiles <name>-p1 to <name>-p4.
+Layouts/<Wiimote|GCPad>/default.ini hold the buttons by position for every game. A game add-on with a
+controller.ini (games/<ID>-*/, see games.py) becomes the Dolphin profiles <ID>-p1 to <ID>-p4.
 """
 import argparse, ctypes, datetime, json, os, re, shutil, subprocess, sys, tempfile, time
 from ctypes import wintypes
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dolphin_settings import REPO, die, dol_dir
+import games
 
 LAYOUTS = os.path.join(REPO, "Layouts")
 CONFIG = {"Wiimote": ("WiimoteNew.ini", "Wiimote%d"), "GCPad": ("GCPadNew.ini", "GCPad%d")}
@@ -96,7 +97,7 @@ def name_pads(dol, ids, learned):
         if len(set(new)) == 1 == len(unknown):
             learned[unknown[0]] = new[0]
         else:
-            print("NOTE: cannot tell which name belongs to pad(s) %s; plug them in one at a time. Dolphin sees: %s"
+            print("NOTE: cannot tell controllers %s apart; plug them in one at a time and run Install.bat again. Dolphin sees: %s"
                   % (", ".join(unknown), ", ".join(new) or "no new names"))
     names = [OFFICIAL.get(i) or learned.get(i) for i in ids]
     pairs = min(names.count("left"), names.count("right"))  # two Joy-Cons act as one pad
@@ -146,11 +147,10 @@ def has_gyro(dev):
     return dev.startswith(("SDL/", "DSUClient/"))
 
 
-def read_keyboard(kind, name="default"):
-    """Keyboard keys for one layout: Layouts/Keyboard/<layout name>.ini, else Layouts/Keyboard/<kind>.ini.
+def read_keyboard(kind, folder=None):
+    """Keyboard keys for one layout: <add-on folder>/keyboard.ini, else Layouts/Keyboard/<kind>.ini.
     -> (dict key -> key name, list of '# keys:' summary lines)"""
-    for stem in (name, kind):
-        path = os.path.join(LAYOUTS, "Keyboard", stem + ".ini")
+    for path in ([os.path.join(folder, "keyboard.ini")] if folder else []) + [os.path.join(LAYOUTS, "Keyboard", kind + ".ini")]:
         if os.path.isfile(path):
             with open(path, encoding="utf-8") as f:
                 text = f.read().splitlines()
@@ -246,21 +246,30 @@ def expand(layout, kind, devices, connected, rename=None, keyboard=None, pointer
     return out
 
 
-def build(players, rename=None, keyboard=True, pointer="travel"):
+def layouts(addons=None):
+    """-> [(kind, profile name or None for the default, layout file, add-on folder or None)]"""
+    out = [(kind, None, os.path.join(LAYOUTS, kind, "default.ini"), None) for kind in CONFIG]
+    for g in games.load() if addons is None else addons:
+        if g["profile"]:
+            out.append((g["kind"], g["profile"], os.path.join(g["folder"], "controller.ini"), g["folder"]))
+    return out
+
+
+def build(players, rename=None, keyboard=True, pointer="travel", addons=None):
     """-> {relative path under User/Config: {section: lines}}
     Player 1 always gets the keyboard too, so the file stays right whether or not a pad is plugged in
     when Dolphin starts (keyboard=False: never)."""
     files = {}
-    for kind, (conf, sec) in CONFIG.items():
-        for fn in sorted(os.listdir(os.path.join(LAYOUTS, kind))):
-            layout = read_layout(os.path.join(LAYOUTS, kind, fn))
-            keys = read_keyboard(kind, fn[:-4])[0] if keyboard else {}
-            for n, (devs, on) in enumerate(players, 1):
-                lines = expand(layout, kind, devs, on, rename, keys if n == 1 else None, pointer)
-                if fn == "default.ini":
-                    files.setdefault(conf, {})[sec % n] = lines
-                else:
-                    files[os.path.join("Profiles", kind, "%s-p%d.ini" % (fn[:-4], n))] = {"Profile": lines}
+    for kind, profile, path, folder in layouts(addons):
+        conf, sec = CONFIG[kind]
+        layout = read_layout(path)
+        keys = read_keyboard(kind, folder)[0] if keyboard else {}
+        for n, (devs, on) in enumerate(players, 1):
+            lines = expand(layout, kind, devs, on, rename, keys if n == 1 else None, pointer)
+            if profile is None:
+                files.setdefault(conf, {})[sec % n] = lines
+            else:
+                files[os.path.join("Profiles", kind, "%s-p%d.ini" % (profile, n))] = {"Profile": lines}
     # 6 = standard GameCube pad. Dolphin prints "Wii Remote N connected/disconnected" on screen for each of the four
     # remotes, and the game itself disconnects the ones it does not use. Only all on-screen messages can be switched off.
     files["Dolphin.ini"] = {"Core": [("SIDevice%d" % i, "6") for i in range(4)],
@@ -327,16 +336,16 @@ def players_now(dol, remember=True):
             json.dump(learned, f, indent=1)
     real = [(n, d[0]) for n, (d, on) in enumerate(players, 1) if on]
     if real:
-        print("%d pad%s connected:" % (len(real), "" if len(real) == 1 else "s"))
+        print("%d controller%s connected:" % (len(real), "" if len(real) == 1 else "s"))
         for n, dev in real:
             print("  player %d: %s" % (n, dev))
     else:
-        print("No pad connected: player 1 plays on the keyboard (it is always on for player 1).")
+        print("No controller connected: player 1 can play on the keyboard and mouse.")
         for kind in ("Wiimote", "GCPad"):
             for line in read_keyboard(kind)[1]:
                 print("  %s keys: %s" % ("Wii" if kind == "Wiimote" else "GameCube", line))
     if len(real) < 4:
-        print("Players %s are empty. A pad you plug in takes the next empty player at once, no restart."
+        print("Players %s are free. A controller you plug in joins as the next free player, even mid-game."
               % ("%d to 4" % (len(real) + 1) if len(real) < 3 else "4"))
     return players
 

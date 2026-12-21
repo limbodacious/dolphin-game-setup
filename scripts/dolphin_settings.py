@@ -12,11 +12,14 @@ Standard library only. Run from anywhere; paths come from the repo location.
                    unknown keys and sections, wrong or out-of-range values,
                    double lines, missing controller profiles, mistakes inside
                    those profiles, and lines that override a shipped value.
-  install          Copy GameSettings/ from this repo into DOL/User and write the
-                   controller layouts (pads.py), backing up what they replace.
+  install          Write each game add-on in games/ (see games.py) into
+                   DOL/User/GameSettings and the controller layouts (pads.py),
+                   backing up what they replace. --games PATH also adds a game
+                   folder to Dolphin's game list.
 
 DOL (the portable Dolphin folder): --dol PATH, or env DOLPHIN_DIR, or the
-folder named "dolphin" next to this repo.
+folder "Dolphin" inside this repo (Install.bat puts it there), or a folder
+named "dolphin" next to this repo.
 """
 import argparse, datetime, json, os, re, shutil, sys, urllib.request
 
@@ -143,11 +146,13 @@ def fetch(tag, path) -> str:
 
 
 def default_dol_dir(repo):
-    """Portable Dolphin sits beside the main repo, including for .worktrees/<branch>."""
+    """Portable Dolphin inside the repo (Install.bat), else beside the main repo, including for .worktrees/<branch>."""
     parent = os.path.dirname(repo)
     if os.path.basename(parent) == ".worktrees":
-        parent = os.path.dirname(os.path.dirname(parent))
-    return os.path.join(parent, "dolphin")
+        repo = os.path.dirname(parent)
+        parent = os.path.dirname(repo)
+    inside = os.path.join(repo, "Dolphin")
+    return inside if os.path.isdir(os.path.join(inside, "Sys")) else os.path.join(parent, "dolphin")
 
 
 def dol_dir(args):
@@ -611,22 +616,55 @@ def cmd_install(args):
     import pads
     if pads.running():
         die("close Dolphin first: it writes its own settings files when it closes")
-    src, dest = os.path.join(REPO, "GameSettings"), os.path.join(dol, "User", "GameSettings")
-    jobs = [(os.path.join(src, f), os.path.join(dest, f), "GameSettings") for f in sorted(os.listdir(src)) if f.endswith(".ini")]
-    for s, d, sub in jobs:
+    import games
+    dest = os.path.join(dol, "User", "GameSettings")
+    addons = games.load()
+    for g in addons:
+        d, text = os.path.join(dest, g["id"] + ".ini"), games.game_ini(g)
         if os.path.isfile(d):
-            with open(s, "rb") as a, open(d, "rb") as b:
-                if a.read() == b.read():
-                    print("same     ", os.path.relpath(d, dol))
+            with open(d, encoding="utf-8") as f:
+                if f.read() == text:
                     continue
-            os.makedirs(os.path.join(bak, sub), exist_ok=True)
-            shutil.copy2(d, os.path.join(bak, sub, os.path.basename(d)))
-            print("replaced ", os.path.relpath(d, dol), "(old copy in", os.path.relpath(bak, dol) + ")")
-        else:
-            print("new      ", os.path.relpath(d, dol))
-        os.makedirs(os.path.dirname(d), exist_ok=True)
-        shutil.copy2(s, d)
+            os.makedirs(os.path.join(bak, "GameSettings"), exist_ok=True)
+            shutil.copy2(d, os.path.join(bak, "GameSettings", os.path.basename(d)))
+        os.makedirs(dest, exist_ok=True)
+        with open(d, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    if args.games:
+        add_game_folder(dol, args.games)
     pads.apply(dol, args.pointer)  # the game files name profiles that only exist after this
+    print("Game add-ons: %s" % (", ".join(g["name"] for g in addons) or "none"))
+
+
+def add_game_folder(dol, folder):
+    """Add a folder to Dolphin's game list ([General] ISOPaths / ISOPath<n> in Dolphin.ini), once."""
+    import pads
+    path = os.path.join(dol, "User", "Config", "Dolphin.ini")
+    old = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+    have = dict(parse_ini_text(old).get("General", {}))
+    count = int(have.get("isopaths", "0") or 0)
+    paths = [have.get("isopath%d" % i, "") for i in range(count)]
+    folder = os.path.abspath(folder).replace("\\", "/")
+    if folder.lower() in (p.lower() for p in paths):
+        return
+    lines = [("ISOPaths", str(count + 1)), ("ISOPath%d" % count, folder)]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(pads.merge(old, {"General": lines}, whole=False))
+    print("Games folder added:", folder)
+
+
+def parse_ini_text(text):
+    """-> {section: [(lowercase key, value)]}"""
+    out, sec = {}, None
+    for line in text.splitlines():
+        m = re.match(r"\s*\[([^\]]+)\]", line)
+        if m:
+            sec = m[1]
+        elif sec and "=" in line and line.lstrip()[:1] not in "#;":
+            k, v = line.split("=", 1)
+            out.setdefault(sec, []).append((k.strip().lower(), v.strip()))
+    return out
 
 
 def main():
@@ -642,6 +680,7 @@ def main():
     c.set_defaults(fn=cmd_check)
     install = sub.add_parser("install")
     install.add_argument("--pointer", choices=("travel", "position"), default="travel")
+    install.add_argument("--games", help="folder with your games, added to Dolphin's game list")
     install.set_defaults(fn=cmd_install)
     a = ap.parse_args()
     a.fn(a)

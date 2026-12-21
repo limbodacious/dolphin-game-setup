@@ -6,3 +6,10 @@ __pycache__/
 .cache/
 HANDOFF.md
 /.worktrees/
+
+# my own notes and test launchers, kept on this PC only
+MY-DOLPHIN-SETTINGS.md
+SCREENSHOTS.md
+Test-*.bat
+# Dolphin that Install.bat downloads
+/Dolphin/

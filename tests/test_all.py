@@ -3,7 +3,7 @@ import os, re, subprocess, sys, tempfile, unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
-import pads, profile_check, setting_info, specs
+import games, pads, profile_check, setting_info, specs
 
 X = ["XInput/%d/Gamepad" % i for i in range(4)]
 NAMES = list(pads.OFFICIAL.values()) + pads.LATE
@@ -122,7 +122,7 @@ class Specs(unittest.TestCase):
         return specs.rate({"cores": cores, "mhz": mhz, "gpus": [{"name": gpu, "w": 1, "h": h, "hz": 60}]})
 
     def test_advice_depends_on_pc_and_game(self):
-        weak, strong = self.pc(2, 2000, "Intel(R) [removed]", 768), self.pc(8, 4000, "NVIDIA GeForce RTX 4070", 1440)
+        weak, strong = self.pc(2, 2000, "Intel(R) UHD Graphics 600", 768), self.pc(8, 4000, "NVIDIA GeForce RTX 4070", 1440)
         nothing = lambda s, k: None
         got = lambda pc, shipped, base=nothing: {k: v for _, k, v, _ in specs.advice(pc, shipped, base)[0]}
         self.assertEqual(got(weak, {}), {"CPUThread": "True", "WaitForShadersBeforeStarting": "True"})
@@ -167,7 +167,7 @@ class Specs(unittest.TestCase):
         self.assertIn("Keyboard Mouse:Click 0`", w1d["IR/Hide"])
         self.assertNotIn("Keyboard", " ".join(v for _, v in w2))  # only player 1
         self.assertIn("DInput/0/Keyboard Mouse:W`", dict(out["GCPadNew.ini"]["GCPad1"])["Main Stick/Up"])
-        rhf = dict(out[os.path.join("Profiles", "Wiimote", "rhf-p1.ini")]["Profile"])
+        rhf = dict(out[os.path.join("Profiles", "Wiimote", "SOME01-p1.ini")]["Profile"])
         self.assertIn("DInput/0/Keyboard Mouse:UP`", rhf["D-Pad/Up"])
         self.assertNotIn("Options/Sideways Wiimote", rhf)  # upright: a sideways remote hides the pointer when the pad is tilted
         self.assertEqual(rhf["Extension"], "None")
@@ -194,7 +194,7 @@ class Specs(unittest.TestCase):
             files = pads.build(pads.assign([], []), pointer=mode)
             for i in range(1, 5):
                 for profile in (files["WiimoteNew.ini"]["Wiimote%d" % i],
-                                files[os.path.join("Profiles", "Wiimote", "rhf-p%d.ini" % i)]["Profile"]):
+                                files[os.path.join("Profiles", "Wiimote", "SOME01-p%d.ini" % i)]["Profile"]):
                     self.assertEqual(profile_check.check_profile(profile, "Wiimote", NAMES), ([], 0))
                     lines = dict(profile)
                     self.assertEqual(lines["IR/Relative Input"], str(mode == "travel"))
@@ -207,14 +207,14 @@ class Specs(unittest.TestCase):
     def test_reset_and_galaxy_shake(self):
         files = pads.build(pads.assign([], ["Nintendo Switch Pro Controller"] * 4))
         for n in range(1, 5):
-            for layout in ("default", "galaxy", "rhf"):
+            for layout in ("default", "RMGE01", "SOME01"):
                 lines = dict(files["WiimoteNew.ini"]["Wiimote%d" % n] if layout == "default" else
                              files[os.path.join("Profiles", "Wiimote", "%s-p%d.ini" % (layout, n))]["Profile"])
                 for key in ("IR/Recenter", "IMUIR/Recenter", "IR/Hide"):
                     self.assertIn(":Shoulder R`", lines[key])
                 for axis in "XYZ":
                     shake = lines["Shake/" + axis]
-                    if layout == "galaxy":
+                    if layout == "RMGE01":
                         self.assertIn(":Button X`", shake)
                         self.assertIn(":Button Y`", shake)
                         self.assertIn(" | ", shake)
@@ -285,8 +285,10 @@ class Specs(unittest.TestCase):
         for dev, a in ((sw, "Button B"), (xb, "Button A")):
             lines = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", "default.ini")), "Wiimote", [dev], [True]))
             self.assertIn("`%s:%s`" % (dev, a), lines["Buttons/A"])
-        for fn in os.listdir(os.path.join(pads.LAYOUTS, "Wiimote")):  # every game's layout: label A = Wii A, ZR = B, stick = pointer
-            lines = dict(pads.expand(pads.read_layout(os.path.join(pads.LAYOUTS, "Wiimote", fn)), "Wiimote", [sw], [True]))
+        for kind, _, fn, _ in pads.layouts():  # every game's layout: label A = Wii A, ZR = B, stick = pointer
+            if kind != "Wiimote":
+                continue
+            lines = dict(pads.expand(pads.read_layout(fn), "Wiimote", [sw], [True]))
             self.assertEqual(lines["Buttons/A"], "`%s:Button B`" % sw, fn)
             self.assertIn("`%s:Trigger R`" % sw, lines["Buttons/B"], fn)
             self.assertIn("`%s:Right X+`" % sw, lines["IR/Right"], fn)
@@ -304,14 +306,38 @@ class Specs(unittest.TestCase):
 
     def test_pad_message_counts_real_pads(self):
         import io, contextlib
-        for slots, text in (([], "No pad connected"), ([0], "1 pad connected"), ([0, 1], "2 pads connected")):
+        for slots, text in (([], "No controller connected"), ([0], "1 controller connected"), ([0, 1], "2 controllers connected")):
             pads.xinput_slots = lambda s=slots: s
             pads.other_pads = lambda: []
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 pads.players_now(os.path.join(pads.REPO, "tests"))
             self.assertIn(text, buf.getvalue())
-            self.assertIn("Players %d to 4 are empty" % (len(slots) + 1), buf.getvalue())
+            self.assertIn("Players %d to 4 are free" % (len(slots) + 1), buf.getvalue())
+
+
+class Addons(unittest.TestCase):
+    def test_shipped_addons_load_and_template_is_skipped(self):
+        found = {g["id"]: g for g in games.load()}
+        self.assertEqual(sorted(found), ["RMGE01", "SOME01"])
+        ini = games.game_ini(found["SOME01"])
+        self.assertIn("[Controls]\nWiimoteProfile1 = SOME01-p1", ini)
+        self.assertIn("[Wiimote.Controls]\nWiimoteProfile1 = SOME01-p1", ini)
+        self.assertIn("Backend = WASAPI (Exclusive Mode)", ini)
+
+    def test_bad_addon_is_named(self):
+        with tempfile.TemporaryDirectory() as root:
+            bad = os.path.join(root, "XYZ-wrong")
+            os.makedirs(bad)
+            with open(os.path.join(bad, "README.md"), "w") as f:
+                f.write("---\nid: abc\nname: X\nconsole: PS2\n---\n")
+            with open(os.path.join(bad, "settings.ini"), "w") as f:
+                f.write("[Controls]\nWiimoteProfile1 = x\n")
+            text = " ".join(games.problems(bad))
+            for part in ("not a game ID", "Wii or GameCube", "[Controls]"):
+                self.assertIn(part, text)
+            with self.assertRaises(SystemExit):
+                games.load(root)
 
 
 if __name__ == "__main__":

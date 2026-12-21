@@ -18,7 +18,7 @@ import argparse, ctypes, glob, os, re, shutil, statistics, subprocess, sys, temp
 from ctypes import wintypes
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pads
+import games, pads
 from dolphin_settings import die, dol_dir, game_files, parse_ini
 from virtual_pad import VirtualPads
 
@@ -64,7 +64,10 @@ def make_user(dol, user, plugged, keyboard=False, save=None, real=False, pointer
         os.makedirs(data)
         for name in ("banner.bin", filename):
             shutil.copy2(os.path.join(save, name), data)
-    shutil.copytree(os.path.join(pads.REPO, "GameSettings"), os.path.join(user, "GameSettings"))
+    os.makedirs(os.path.join(user, "GameSettings"))
+    for g in games.load():
+        with open(os.path.join(user, "GameSettings", g["id"] + ".ini"), "w", encoding="utf-8") as f:
+            f.write(games.game_ini(g))
     # A missing Xbox-type pad comes first, as in a real late join.
     players = [(["DSUClient/%d/vpad" % i] if i + 1 in plugged else
                 ["XInput/%d/Gamepad" % i, "DSUClient/%d/vpad" % i], i + 1 in plugged) for i in range(4)]
