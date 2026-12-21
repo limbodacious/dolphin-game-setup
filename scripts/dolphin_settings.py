@@ -632,7 +632,7 @@ def cmd_install(args):
             f.write(text)
     if args.games:
         add_game_folder(dol, args.games)
-    pads.apply(dol, args.pointer, ask=sys.stdin is not None and sys.stdin.isatty())  # the game files name profiles that only exist after this
+    pads.apply(dol, args.pointer, ask=not args.no_ask and sys.stdin is not None and sys.stdin.isatty())  # the game files name profiles that only exist after this
     print("Game add-ons: %s" % (", ".join(g["name"] for g in addons) or "none"))
 
 
@@ -681,6 +681,7 @@ def main():
     install = sub.add_parser("install")
     install.add_argument("--pointer", choices=("travel", "position"), default="travel")
     install.add_argument("--games", help="folder with your games, added to Dolphin's game list")
+    install.add_argument("--no-ask", action="store_true", help="skip the 'Press the A button' question (for scripts and AI agents)")
     install.set_defaults(fn=cmd_install)
     a = ap.parse_args()
     a.fn(a)

@@ -5,7 +5,7 @@
 # 4. Starts the controller helper at every login (Startup folder), puts a Dolphin shortcut on the Desktop and
 #    starts Dolphin. The helper (scripts\pads.py watch, no window) wakes up only while Dolphin is open.
 # Both downloads are checked against the SHA-256 below before use.
-# Options, for people and AI agents: -Games <folder> (no folder window), -NoStart, -NoShortcut.
+# Options, for people and AI agents: -Games <folder> (no folder window, no "press A" question), -NoStart, -NoShortcut.
 param([string]$Games, [switch]$NoStart, [switch]$NoShortcut)
 $ErrorActionPreference = 'Stop'
 # PowerShell 7 started from a PowerShell 7 window leaks its module folders into Windows PowerShell 5.1,
@@ -36,7 +36,8 @@ function Get-Sha($path) {
 function Get-Checked($url, $sha, $out) {
     if ((Test-Path $out) -and ((Get-Sha $out) -eq $sha)) { return }
     New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
-    & $curl -L --fail --progress-bar -o "$out.part" $url
+    $show = if ($Games) { @("-sS") } else { @("--progress-bar") }  # a script or agent reads the log: no progress bar flooding it
+    & $curl -L --fail @show -o "$out.part" $url
     if ($LASTEXITCODE -ne 0) { Fail "Download failed. Check your internet connection, then double-click Install.bat again." }
     if ((Get-Sha "$out.part") -ne $sha) {
         Remove-Item "$out.part"
@@ -103,7 +104,7 @@ if ($Games) {
     $Games = $Games.TrimEnd('\')  # a trailing \ would escape the closing quote on the way to Python
     if ($Games -match '^[A-Za-z]:$') { $Games += '\.' }
     if (-not (Test-Path $Games -PathType Container)) { Fail "No folder at $Games" }
-    $installArgs += @('--games', $Games)
+    $installArgs += @('--games', $Games, '--no-ask')  # -Games means a script or agent runs this: nobody is there to press A
 } elseif (-not $hasGames) {
     Step 'Pick the folder where your Wii and GameCube games are. (Cancel to skip: you can add it in Dolphin later.)'
     Add-Type -AssemblyName System.Windows.Forms

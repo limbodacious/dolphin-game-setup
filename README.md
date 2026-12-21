@@ -108,7 +108,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1 -Games "D:
 - The Dolphin download is about 20 MB and can take several minutes. Run the command in the background or with a long timeout, and wait for it to exit.
 - Success: exit code 0 and a last line starting with `From now on` (with or without the options). Failure: exit code 1 and a message saying what to do.
 - Dolphin goes to `Dolphin\` in this folder. If Python 3.9 or newer is missing, a private copy goes to `.cache\python`. Both downloads are checked against a fixed SHA-256 hash.
-- If Dolphin is open, it stops with `Close Dolphin` and exit code 1. Without a terminal, the "Press the A button" question is skipped.
+- If Dolphin is open, it stops with `Close Dolphin` and exit code 1. With `-Games`, the "Press the A button" question is skipped.
+- From Git Bash, put the paths in single quotes (`'scripts\setup.ps1'`, `'D:\Games'`): unquoted, bash drops the backslashes.
 
 If Python isn't installed, use `.cache\python\python.exe` in place of `python` below. List the game add-ons: `python scripts\games.py list`. Add one: follow [the dolphin-game skill](.claude/skills/dolphin-game/SKILL.md). Check one game's settings: `python scripts\dolphin_settings.py check <game ID>` should print `0 problem(s)`.
 
