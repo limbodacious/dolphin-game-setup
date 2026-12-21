@@ -31,7 +31,7 @@ You need your own game files.
    - If a blue box says "Windows protected your PC", click **More info**, then **Run anyway**.
    - If Windows asks "Do you want to run this file?", click **Run**.
 
-   A black window opens and downloads Dolphin. This takes about a minute.
+   A black window opens and downloads Dolphin. This takes a minute or two, longer on a slow connection.
 4. When a window asks for your games, pick the folder that holds them and click **OK**.
 5. If it says "Press the A button on your controller", press the button with **A** printed on it. This tells it which letters your controller has. No A on yours? Press the bottom one of the four buttons on the right, or wait 20 seconds.
 
@@ -103,11 +103,12 @@ cd dolphin-plug-and-play
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1 -Games "D:\Games" -NoStart
 ```
 
-- Replace `D:\Games` with the folder that holds the game files. `git clone https://github.com/limbodacious/dolphin-plug-and-play` works too, in place of the first two lines.
+- Replace `D:\Games` with the folder that holds the game files. It must already exist; an empty folder is fine. `git clone https://github.com/limbodacious/dolphin-plug-and-play` works too, in place of the first two lines.
 - `-NoStart` skips opening Dolphin. `-NoShortcut` skips the Desktop shortcut. The Startup helper is always set up.
-- Success: exit code 0 and a last line starting with `From now on`. Failure: exit code 1 and a message saying what to do.
+- The Dolphin download is about 20 MB and can take several minutes. Run the command in the background or with a long timeout, and wait for it to exit.
+- Success: exit code 0 and a last line starting with `From now on` (with or without the options). Failure: exit code 1 and a message saying what to do.
 - Dolphin goes to `Dolphin\` in this folder. If Python 3.9 or newer is missing, a private copy goes to `.cache\python`. Both downloads are checked against a fixed SHA-256 hash.
-- Close Dolphin before running it. Without a terminal, the "Press the A button" question is skipped.
+- If Dolphin is open, it stops with `Close Dolphin` and exit code 1. Without a terminal, the "Press the A button" question is skipped.
 
 If Python isn't installed, use `.cache\python\python.exe` in place of `python` below. List the game add-ons: `python scripts\games.py list`. Add one: follow [the dolphin-game skill](.claude/skills/dolphin-game/SKILL.md). Check one game's settings: `python scripts\dolphin_settings.py check <game ID>` should print `0 problem(s)`.
 
