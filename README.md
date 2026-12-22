@@ -21,9 +21,9 @@ For Windows 10 and 11. Tested with Dolphin 2609b, which it downloads for you.
 
 You need your own game files.
 
-**Controllers it works with:** only standard "pro-style" controllers (two sticks, four face buttons, a D-pad, two shoulder buttons and two triggers). It knows two button layouts: Switch Pro, and Xbox or PlayStation. Look-alikes from other brands work if they use one of those layouts. Anything else, such as single Joy-Cons, GameCube controllers on an adapter, arcade sticks or guitars, isn't supported and hasn't been tested. If you have one and get it working, a pull request is welcome.
+**Controllers it works with:** only standard "pro-style" controllers (two sticks, four face buttons, four arrow buttons, two shoulder buttons and two triggers). It knows two button layouts: Switch Pro, and Xbox or PlayStation. Look-alikes from other brands work if they use one of those layouts. Anything else, such as single Joy-Cons, GameCube controllers on an adapter, arcade sticks or guitars, isn't supported and hasn't been tested. If you have one and get it working, a pull request is welcome.
 
-## Set it up
+## Download and install
 
 1. Click the green **Download for Windows** button above.
 2. In your Downloads folder, right-click `dolphin-plug-and-play.zip` and click **Extract All**, then **Extract**. A new folder opens.
@@ -39,7 +39,7 @@ The black window says **Done** and Dolphin opens with your games listed. Double-
 
 That's the only setup. From now on, open Dolphin any way you like (the Desktop shortcut, the Start menu, a game file) and controllers just work. Keep this folder where it is: Dolphin lives inside it.
 
-## Controls
+## Use
 
 The first controller is player 1, the next is player 2, and so on.
 
@@ -55,14 +55,14 @@ Wii games. Buttons go by the letter printed on them; on a PlayStation controller
 | 1 and 2 | X and Y | 1 and 2 |
 | +, - and HOME | Start, Back (Select) and Home | E, Q and Enter |
 | Shake the remote | Hold R and click the left stick | Middle click |
-| D-pad | D-pad | Arrow keys |
+| Arrow buttons | Arrow buttons | Arrow keys |
 | Nunchuk stick | Left stick | W A S D |
 | Nunchuk C and Z | L (left shoulder) and the left trigger | Left Ctrl and Left Shift |
 | Shake the Nunchuk | Click the left stick | R |
 
 GameCube games on the keyboard: W A S D move, arrow keys are the C-stick, J = A, K = B, U = X, I = Y, Space = Z, Enter = Start, Q = L, E = R.
 
-## Games with their own controls
+### Games with their own controls
 
 Most games work with the controls above. These two come with their own controls and settings, as examples:
 
@@ -71,7 +71,7 @@ Most games work with the controls above. These two come with their own controls 
 
 To add a game of your own, the easy way is an AI agent: this folder includes a Claude Code skill that looks up the game's controls, picks settings for your PC, test-plays it and writes the add-on. You can also do it by hand from a template. Both ways are in [games/README.md](games/README.md).
 
-## If something is wrong
+## Troubleshooting
 
 - **The pointer is gone:** click the right stick, or move the mouse.
 - **The pointer is off to one side:** press R.
@@ -92,7 +92,7 @@ Everything stays in this folder (Dolphin, its settings and your saves), plus two
 
 To remove it all, delete this folder and the two shortcuts. To find the Startup folder, press Windows + R, type `shell:startup` and press Enter.
 
-## For AI agents and scripts
+## For AI agents
 
 Everything above runs without clicks. In PowerShell or Command Prompt:
 
@@ -113,7 +113,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1 -Games "D:
 
 If Python isn't installed, use `.cache\python\python.exe` in place of `python` below. List the game add-ons: `python scripts\games.py list`. Add one: follow [the dolphin-game skill](.claude/skills/dolphin-game/SKILL.md). Check one game's settings: `python scripts\dolphin_settings.py check <game ID>` should print `0 problem(s)`.
 
-## Help and contributing
+## Contributing
 
 Found a controller that doesn't get a player, or a game that needs its own controls? [Open an issue](https://github.com/limbodacious/dolphin-plug-and-play/issues) and say which controller or game. Made an add-on for a game? Send it as a pull request: an add-on is one folder in `games`.
 
