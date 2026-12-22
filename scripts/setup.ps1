@@ -5,7 +5,7 @@
 # 4. Starts the controller helper at every login (Startup folder), puts a Dolphin shortcut on the Desktop and
 #    starts Dolphin. The helper (scripts\pads.py watch, no window) wakes up only while Dolphin is open.
 # Both downloads are checked against the SHA-256 below before use.
-# Options, for people and AI agents: -Games <folder> (no folder window, no "press A" question), -NoStart, -NoShortcut.
+# Options, for people and AI agents: -Games <folder> (no folder prompt, no "press A" question), -NoStart, -NoShortcut.
 param([string]$Games, [switch]$NoStart, [switch]$NoShortcut)
 $ErrorActionPreference = 'Stop'
 # PowerShell 7 started from a PowerShell 7 window leaks its module folders into Windows PowerShell 5.1,
@@ -36,7 +36,7 @@ function Get-Sha($path) {
 function Get-Checked($url, $sha, $out) {
     if ((Test-Path $out) -and ((Get-Sha $out) -eq $sha)) { return }
     New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
-    $show = if ($Games) { @("-sS") } else { @("--progress-bar") }  # a script or agent reads the log: no progress bar flooding it
+    $show = @(if ($Games) { '-sS' } else { '--progress-bar' })  # keep an array for native-command splatting
     & $curl -L --fail @show -o "$out.part" $url
     if ($LASTEXITCODE -ne 0) { Fail "Download failed. Check your internet connection, then double-click Install.bat again." }
     if ((Get-Sha "$out.part") -ne $sha) {
@@ -106,13 +106,18 @@ if ($Games) {
     if (-not (Test-Path $Games -PathType Container)) { Fail "No folder at $Games" }
     $installArgs += @('--games', $Games, '--no-ask')  # -Games means a script or agent runs this: nobody is there to press A
 } elseif (-not $hasGames) {
-    Step 'Pick the folder where your Wii and GameCube games are. (Cancel to skip: you can add it in Dolphin later.)'
-    Add-Type -AssemblyName System.Windows.Forms
-    $pick = New-Object System.Windows.Forms.FolderBrowserDialog
-    $pick.Description = 'The folder with your Wii and GameCube games'
-    $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
-    if ($pick.ShowDialog($owner) -eq 'OK') { $installArgs += @('--games', $pick.SelectedPath) }
-    $owner.Dispose()
+    Step 'Enter the folder where your Wii and GameCube games are (or press Enter to skip).'
+    while ($true) {
+        $folder = (Read-Host 'Games folder').Trim().Trim('"')
+        if (-not $folder) { break }
+        if (Test-Path -LiteralPath $folder -PathType Container) {
+            $folder = (Get-Item -LiteralPath $folder).FullName.TrimEnd('\')
+            if ($folder -match '^[A-Za-z]:$') { $folder += '\.' }
+            $installArgs += @('--games', $folder)
+            break
+        }
+        Write-Host "No folder at $folder. Try again or press Enter to skip."
+    }
 }
 Step 'Setting up controllers and game add-ons...'
 & $py[0] @($py | Select-Object -Skip 1) $installArgs

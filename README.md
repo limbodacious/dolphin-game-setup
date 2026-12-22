@@ -32,7 +32,7 @@ You need your own game files.
    - If Windows asks "Do you want to run this file?", click **Run**.
 
    A black window opens and downloads Dolphin. This takes a minute or two, longer on a slow connection.
-4. When a window asks for your games, pick the folder that holds them and click **OK**.
+4. When the black window asks for your games folder, paste its path (for example, `D:\Games`) and press **Enter**. Press **Enter** with the field empty to skip.
 5. If it says "Press the A button on your controller", press the button with **A** printed on it. This tells it which letters your controller has. No A on yours? Press the bottom one of the four buttons on the right, or wait 20 seconds.
 
 The black window says **Done** and Dolphin opens with your games listed. Double-click a game to play.
