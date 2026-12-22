@@ -13,3 +13,7 @@ SCREENSHOTS.md
 Test-*.bat
 # Dolphin that Install.bat downloads
 /Dolphin/
+
+# Local test files
+/rhythm-heaven-fever.30254.bin
+/super-mario-galaxy.31926.bin
