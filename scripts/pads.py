@@ -679,7 +679,7 @@ def apply(dol, pointer="travel", retry=True, ask=False, scan=True):
         print("Your old settings are saved in Dolphin\\%s, in case you want them back." % os.path.relpath(bak, dol))
 
 
-# The helper (`pads.py watch`). Install.bat puts it in the Startup folder. It sleeps until this folder's Dolphin
+# The helper. `pads.py play` runs it for one Dolphin run; `pads.py watch` (no shortcut uses it now) sleeps until this folder's Dolphin
 # opens, however Dolphin is opened; then, while Dolphin runs, it gives each controller that connects the next free
 # player (through the signal pad, see Gated) and stops when Dolphin closes. While Dolphin is closed it keeps the
 # controller files matching what is plugged in, so Dolphin starts with the right players.
@@ -861,14 +861,17 @@ def trim():
     k.SetProcessWorkingSetSize(wintypes.HANDLE(k.GetCurrentProcess()), ctypes.c_size_t(-1), ctypes.c_size_t(-1))
 
 
-def watch(dol):
-    if not os.environ.get("DOLPHIN_GAME_SETUP_HELPER"):
+def watch(dol, start=None):
+    """start = a function that opens Dolphin: help just that one run, then quit (`play`)."""
+    if not start and not os.environ.get("DOLPHIN_GAME_SETUP_HELPER"):
         # Started through the py launcher (pyw.exe), which would stay open beside us all day: run on our own.
         os.environ["DOLPHIN_GAME_SETUP_HELPER"] = "1"
         subprocess.Popen([sys.executable, os.path.abspath(sys.argv[0])] + sys.argv[1:], cwd=REPO, close_fds=True,
                          creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
         return
     if not single_run("dolphin-game-setup-watch"):
+        if start:
+            start()  # an always-on helper is already there
         return  # already running
     logs = os.path.join(dol, "User", "Logs")
     os.makedirs(logs, exist_ok=True)
@@ -884,6 +887,8 @@ def watch(dol):
     code_files = [os.path.join(REPO, "scripts", n) for n in ("pads.py", "virtual_pad.py", "games.py", "dolphin_settings.py")]
     stamp = lambda: [os.path.getmtime(p) if os.path.isfile(p) else 0 for p in code_files]
     started = stamp()
+    if start:
+        start()
     while True:
         if stamp() != started:  # updated (Install.bat run again, or a new download): run the new code
             print("%s scripts changed: restarting the helper" % time.strftime("%H:%M:%S"))
@@ -906,7 +911,11 @@ def watch(dol):
                 os.replace(log, log + ".old")
             pos = size()
             trim()
+            if start:
+                return
             continue
+        if start:  # it closed before it could be seen
+            return
         try:
             now = (tuple(xinput_slots()), tuple(sorted(other_pads())))
             if now != last:
@@ -987,7 +996,13 @@ def run():
         if sys.__stdout__ is None:
             message("Could not set up the controllers this time (details in Dolphin\\User\\Logs\\dolphin-game-setup.log). "
                     "Dolphin starts with the controllers from last time.")
-    subprocess.Popen([os.path.join(dol, "Dolphin.exe")] + (["-e", a.game] if a.game else []), cwd=dol)
+    def start():
+        subprocess.Popen([os.path.join(dol, "Dolphin.exe")] + (["-e", a.game] if a.game else []), cwd=dol)
+        for _ in range(50):  # until Windows lists it
+            if running():
+                break
+            time.sleep(0.1)
+    watch(dol, start)  # returns when Dolphin closes
 
 
 if __name__ == "__main__":

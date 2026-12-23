@@ -37,7 +37,7 @@ You need your own game files.
 
 The black window says **Done** and Dolphin opens with your games listed. Double-click a game to play.
 
-That's the only setup. From now on, open Dolphin any way you like (the Desktop shortcut, the Start menu, a game file) and controllers just work. Keep this folder where it is: Dolphin lives inside it.
+That's the only setup. From now on, open Dolphin from the **Dolphin** icon on your Desktop or in the Start menu and controllers just work. (Starting `Dolphin.exe` straight from its folder skips the controller helper.) Keep this folder where it is: Dolphin lives inside it.
 
 ## Use
 
@@ -85,12 +85,9 @@ To add a game of your own, the easy way is an AI agent: this folder includes a C
 
 ## What it leaves on your PC
 
-Everything stays in this folder (Dolphin, its settings and your saves), plus two shortcuts:
+Everything stays in this folder (Dolphin, its settings and your saves), plus two shortcuts named **Dolphin**, on your Desktop and in the Start menu. Each opens Dolphin together with a small controller helper, which quits when Dolphin closes. Nothing starts when you sign in.
 
-- **Dolphin** on your Desktop, to open it.
-- **Dolphin controller helper** in your Startup folder. It's a small background program that starts when you sign in and gives controllers their players while Dolphin is open. It does nothing while Dolphin is closed.
-
-To remove it all, delete this folder and the two shortcuts. To find the Startup folder, press Windows + R, type `shell:startup` and press Enter.
+To remove it all, delete this folder and the two shortcuts.
 
 ## For AI agents
 
@@ -104,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1 -Games "D:
 ```
 
 - Replace `D:\Games` with the folder that holds the game files. It must already exist; an empty folder is fine. `git clone https://github.com/limbodacious/dolphin-plug-and-play` works too, in place of the first two lines.
-- `-NoStart` skips opening Dolphin. `-NoShortcut` skips the Desktop shortcut. The Startup helper is always set up.
+- `-NoStart` skips opening Dolphin. `-NoShortcut` skips the Desktop shortcut. The Start menu shortcut is always made.
 - The Dolphin download is about 20 MB and can take several minutes. Run the command in the background or with a long timeout, and wait for it to exit.
 - Success: exit code 0 and a last line starting with `From now on` (with or without the options). Failure: exit code 1 and a message saying what to do.
 - Dolphin goes to `Dolphin\` in this folder. If Python 3.9 or newer is missing, a private copy goes to `.cache\python`. Both downloads are checked against a fixed SHA-256 hash.

@@ -123,9 +123,9 @@ Step 'Setting up controllers and game add-ons...'
 & $py[0] @($py | Select-Object -Skip 1) $installArgs
 if ($LASTEXITCODE -ne 0) { Fail 'Something went wrong: read the message above.' }
 
-# 4. The controller helper, started at every login, and a plain Dolphin shortcut
-# The helper (scripts\pads.py watch) sleeps until Dolphin opens, however it is opened, and while Dolphin runs it
-# gives each controller that connects the next free player. It needs a windowless Python: the py launcher's pyw.exe
+# 4. Dolphin shortcuts that bring the controller helper with them
+# Each one runs scripts\pads.py play: it opens Dolphin, gives each controller that connects the next free player, and
+# quits when Dolphin closes. Nothing starts at login. It needs a windowless Python: the py launcher's pyw.exe
 # keeps working after a Python upgrade; otherwise the pythonw.exe beside the Python used above. Its path is read as
 # UTF-8 so that folder names with accents survive.
 $pyw, $pre = $null, ''
@@ -141,32 +141,29 @@ if ($py[0] -eq 'py' -and $pywLauncher) {
     [Console]::OutputEncoding, $env:PYTHONIOENCODING = $enc, $null
     if ($exe) { $pyw = Join-Path (Split-Path $exe) 'pythonw.exe' }
 }
-$shell = New-Object -ComObject WScript.Shell
-$helperArgs = '{0}"{1}" --dol "{2}" watch' -f $pre, (Join-Path $repo 'scripts\pads.py'), $dol
-$startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Dolphin controller helper.lnk'
+# Earlier versions started an always-on helper at login: take it away.
+Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Startup')) 'Dolphin controller helper.lnk') -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like "*$repo\scripts\pads.py*watch*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+
+$target, $targetArgs = (Join-Path $dol 'Dolphin.exe'), ''
 if ($pyw -and (Test-Path $pyw)) {
-    $s = $shell.CreateShortcut($startup)
-    $s.TargetPath = $pyw
-    $s.Arguments = $helperArgs
-    $s.WorkingDirectory = $repo
-    $s.Description = 'Gives every controller a player in Dolphin, even mid-game. Sleeps while Dolphin is closed.'
-    $s.IconLocation = (Join-Path $dol 'Dolphin.exe') + ',0'
-    $s.Save()
-    # Start it now too; a helper that is already running stays the only one.
-    Start-Process -FilePath $pyw -ArgumentList $helperArgs -WorkingDirectory $repo
+    $target, $targetArgs = $pyw, ('{0}"{1}" --dol "{2}" play' -f $pre, (Join-Path $repo 'scripts\pads.py'), $dol)
 } else {
     Write-Host 'Note: no pythonw.exe found, so controllers that connect mid-game cannot get a player. Install Python from python.org, then double-click Install.bat again.'
 }
-if (-not $NoShortcut) {
-    # Opening Dolphin any way works; this is only so it is easy to find.
-    $s = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dolphin.lnk'))
-    $s.TargetPath = Join-Path $dol 'Dolphin.exe'
-    $s.Arguments = ''
+$shell = New-Object -ComObject WScript.Shell
+$places = @([Environment]::GetFolderPath('Programs'))
+if (-not $NoShortcut) { $places += [Environment]::GetFolderPath('Desktop') }
+foreach ($place in $places) {
+    $s = $shell.CreateShortcut((Join-Path $place 'Dolphin.lnk'))
+    $s.TargetPath = $target
+    $s.Arguments = $targetArgs
     $s.WorkingDirectory = $dol
-    $s.Description = 'Opens Dolphin'
+    $s.Description = 'Opens Dolphin with every controller given a player'
     $s.IconLocation = (Join-Path $dol 'Dolphin.exe') + ',0'
     $s.Save()
 }
 if ($NoStart) { Step 'Done.' } else { Step 'Done. Dolphin is starting: double-click a game to play.' }
-Write-Host 'From now on, just open Dolphin. Controllers get players by themselves, even ones you plug in mid-game.'
-if (-not $NoStart) { Start-Process (Join-Path $dol 'Dolphin.exe') -WorkingDirectory $dol }
+Write-Host 'From now on, open Dolphin from its Desktop or Start menu icon. Controllers get players by themselves, even ones you plug in mid-game.'
+if (-not $NoStart) { Start-Process (Join-Path $places[0] 'Dolphin.lnk') }
